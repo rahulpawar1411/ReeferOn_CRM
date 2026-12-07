@@ -229,6 +229,11 @@ function ensure_dropdown_options_schema(): void
     } catch (Throwable $e) {
         // Ignore during partial install
     }
+    try {
+        seed_dropdown_master_options();
+    } catch (Throwable $e) {
+        // Forms still fall back to the built-in list until seed succeeds
+    }
 }
 
 /** Field keys that can store custom options in dropdown_options. */
@@ -311,9 +316,61 @@ function custom_dropdown_option_rows(string $fieldKey): array
     }
 }
 
-/** Standard + custom options merged. */
+/** True after the built-in list has been copied into Masters once. */
+function dropdown_field_is_seeded(string $fieldKey): bool
+{
+    if (!in_array($fieldKey, dropdown_option_field_keys(), true)) {
+        return false;
+    }
+    try {
+        $stmt = db()->prepare('SELECT 1 FROM dropdown_option_seeds WHERE field_key = ?');
+        $stmt->execute([$fieldKey]);
+        return (bool) $stmt->fetchColumn();
+    } catch (Throwable $e) {
+        return false;
+    }
+}
+
+/**
+ * Copy each built-in list into dropdown_options one time.
+ * After that, Masters is the only list: rename and remove apply to every option.
+ */
+function seed_dropdown_master_options(): void
+{
+    $pdo = db();
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS dropdown_option_seeds (
+          field_key VARCHAR(80) PRIMARY KEY,
+          seeded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $seeded = $pdo->prepare('SELECT 1 FROM dropdown_option_seeds WHERE field_key = ?');
+    $mark = $pdo->prepare('INSERT IGNORE INTO dropdown_option_seeds (field_key) VALUES (?)');
+    $has = $pdo->prepare('SELECT id FROM dropdown_options WHERE field_key = ? AND option_value = ?');
+    $ins = $pdo->prepare(
+        'INSERT INTO dropdown_options (field_key, option_value, reason_note) VALUES (?, ?, ?)'
+    );
+    foreach (dropdown_option_field_keys() as $key) {
+        $seeded->execute([$key]);
+        if ($seeded->fetchColumn()) {
+            continue;
+        }
+        foreach (standard_options_for($key) as $opt) {
+            $has->execute([$key, $opt]);
+            if (!$has->fetch()) {
+                $ins->execute([$key, $opt, 'Starting option']);
+            }
+        }
+        $mark->execute([$key]);
+    }
+}
+
+/** Options shown on forms. Seeded fields use the Masters list only. */
 function merged_dropdown_options(string $fieldKey, array $standard = []): array
 {
+    if (dropdown_field_is_seeded($fieldKey)) {
+        return custom_dropdown_options($fieldKey);
+    }
     if ($standard === []) {
         $standard = standard_options_for($fieldKey);
     }
@@ -335,9 +392,6 @@ function save_custom_dropdown_option(string $fieldKey, string $value, string $re
     }
     if ($reason === '') {
         return ['ok' => false, 'error' => 'Add a short note explaining why this option is needed.'];
-    }
-    if (in_array($value, standard_options_for($fieldKey), true)) {
-        return ['ok' => true, 'value' => $value, 'exists' => true];
     }
     $user = current_user();
     try {
@@ -369,7 +423,7 @@ function save_custom_dropdown_option(string $fieldKey, string $value, string $re
     }
 }
 
-/** Remove one custom option by id (standard options cannot be removed). */
+/** Remove any Masters dropdown option by id. */
 function delete_custom_dropdown_option(int $id): array
 {
     ensure_dropdown_options_schema();
@@ -402,6 +456,49 @@ function delete_custom_dropdown_option(int $id): array
     }
 }
 
+/** Rename any Masters dropdown option. */
+function update_dropdown_option(int $id, string $value): array
+{
+    ensure_dropdown_options_schema();
+    $value = sanitize_option_value($value);
+    if ($value === '') {
+        return ['ok' => false, 'error' => 'Enter the option name.'];
+    }
+    try {
+        $stmt = db()->prepare('SELECT * FROM dropdown_options WHERE id = ?');
+        $stmt->execute([$id]);
+        $row = $stmt->fetch();
+        if (!$row) {
+            return ['ok' => false, 'error' => 'Option not found.'];
+        }
+        if ($value === (string) $row['option_value']) {
+            return ['ok' => true, 'value' => $value, 'unchanged' => true];
+        }
+        $dup = db()->prepare(
+            'SELECT id FROM dropdown_options WHERE field_key = ? AND option_value = ? AND id <> ?'
+        );
+        $dup->execute([$row['field_key'], $value, $id]);
+        if ($dup->fetch()) {
+            return ['ok' => false, 'error' => 'That option already exists.'];
+        }
+        db()->prepare('UPDATE dropdown_options SET option_value = ? WHERE id = ?')->execute([$value, $id]);
+        try {
+            write_audit(
+                'dropdown_options',
+                (string) $row['field_key'],
+                'UPDATE',
+                (string) $row['option_value'],
+                $value
+            );
+        } catch (Throwable $auditErr) {
+            // Name already saved
+        }
+        return ['ok' => true, 'value' => $value, 'unchanged' => false];
+    } catch (Throwable $e) {
+        return ['ok' => false, 'error' => 'Could not update option: ' . $e->getMessage()];
+    }
+}
+
 /**
  * Validate a dropdown value.
  * Accepts: built-in list, previously saved value on the record, or a custom Masters option.
@@ -416,6 +513,17 @@ function option_value_error(
 ): ?string {
     if ($value === '') {
         return $required ? ($label . ' is required.') : null;
+    }
+    // Masters list is editable. A removed built-in value is no longer valid,
+    // except on the record that already has it.
+    if ($fieldKey !== null && dropdown_field_is_seeded($fieldKey)) {
+        if ($previous !== null && $value === $previous) {
+            return null;
+        }
+        if (in_array($value, custom_dropdown_options($fieldKey), true)) {
+            return null;
+        }
+        return 'Invalid ' . $label . '.';
     }
     if (in_array($value, $standardOptions, true)) {
         return null;
@@ -746,10 +854,7 @@ function onboarding_doc_types(): array
     return [
         'GST Certificate',
         'PAN Card',
-        'Company KYC',
         'Customer Agreement',
-        'Purchase Order / Work Order',
-        'Commercial Approval',
     ];
 }
 
@@ -803,10 +908,291 @@ function onboarding_doc_submit_errors(int $onboardingPk): array
     return $errors;
 }
 
+/** Vehicle body types for the prospect form popup. */
+function vehicle_type_options(): array
+{
+    return ['8 Ft', '10 Ft', '14 Ft', '20 Ft'];
+}
+
+/** Capacity choices for a prospect vehicle row. */
+function vehicle_capacity_options(): array
+{
+    return ['800 kg', '1.2 Ton', '2.5 Ton', '6 Ton'];
+}
+
+/**
+ * Click-to-open option popup. Stores the choice in a hidden input.
+ *
+ * @param array{id?:string,placeholder?:string} $attrs
+ */
+function render_choice_popup(string $name, string $title, array $options, ?string $selected = '', array $attrs = []): void
+{
+    $selected = trim((string) ($selected ?? ''));
+    $options = array_values(array_unique(array_filter(array_map('strval', $options), static fn($o) => $o !== '')));
+    if ($selected !== '' && !in_array($selected, $options, true)) {
+        $options[] = $selected;
+    }
+    $id = (string) ($attrs['id'] ?? $name);
+    $placeholder = (string) ($attrs['placeholder'] ?? 'Select');
+    $label = $selected !== '' ? $selected : $placeholder;
+
+    echo '<div class="choice-field js-choice-field">';
+    echo '<button type="button" class="choice-trigger js-choice-open" id="' . e($id) . '-btn" aria-haspopup="dialog">';
+    echo '<span class="js-choice-label">' . e($label) . '</span>';
+    echo '</button>';
+    echo '<input type="hidden" name="' . e($name) . '" id="' . e($id) . '" value="' . e($selected) . '">';
+    echo '<div class="choice-popup-backdrop js-choice-popup" hidden>';
+    echo '<div class="choice-popup" role="dialog" aria-modal="true" aria-label="' . e($title) . '">';
+    echo '<div class="choice-popup-head"><h2>' . e($title) . '</h2>';
+    echo '<button type="button" class="choice-popup-x js-choice-close" aria-label="Close">&times;</button></div>';
+    echo '<ul class="choice-popup-list">';
+    $clearClass = $selected === '' ? ' is-selected' : '';
+    echo '<li><button type="button" class="choice-option js-choice-option' . $clearClass . '" data-value="">' . e($placeholder) . '</button></li>';
+    foreach ($options as $opt) {
+        $selClass = $selected === $opt ? ' is-selected' : '';
+        echo '<li><button type="button" class="choice-option js-choice-option' . $selClass . '" data-value="' . e($opt) . '">' . e($opt) . '</button></li>';
+    }
+    echo '</ul></div></div></div>';
+}
+
+/** Extra vehicle lines on a prospect (Type, Capacity, Qty). */
+function ensure_prospect_vehicles_schema(): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    db()->exec(
+        "CREATE TABLE IF NOT EXISTS prospect_vehicles (
+          id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+          prospect_pk INT UNSIGNED NOT NULL,
+          vehicle_type VARCHAR(50) DEFAULT NULL,
+          vehicle_capacity VARCHAR(50) DEFAULT NULL,
+          vehicle_qty INT UNSIGNED DEFAULT NULL,
+          sort_order INT UNSIGNED NOT NULL DEFAULT 0,
+          added_by INT UNSIGNED DEFAULT NULL,
+          added_by_name VARCHAR(150) DEFAULT NULL,
+          added_at DATETIME DEFAULT NULL,
+          KEY idx_prospect_vehicles_pk (prospect_pk),
+          CONSTRAINT fk_prospect_vehicles_prospect FOREIGN KEY (prospect_pk) REFERENCES prospects(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    $vehicleCols = db()->query('SHOW COLUMNS FROM prospect_vehicles')->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('added_by', $vehicleCols, true)) {
+        db()->exec('ALTER TABLE prospect_vehicles ADD COLUMN added_by INT UNSIGNED NULL AFTER sort_order');
+    }
+    if (!in_array('added_by_name', $vehicleCols, true)) {
+        db()->exec('ALTER TABLE prospect_vehicles ADD COLUMN added_by_name VARCHAR(150) NULL AFTER added_by');
+    }
+    if (!in_array('added_at', $vehicleCols, true)) {
+        db()->exec('ALTER TABLE prospect_vehicles ADD COLUMN added_at DATETIME NULL AFTER added_by_name');
+    }
+    // Copy the older single vehicle columns once, if they exist.
+    $cols = db()->query('SHOW COLUMNS FROM prospects')->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('vehicle_type', $cols, true)) {
+        return;
+    }
+    db()->exec(
+        "INSERT INTO prospect_vehicles (prospect_pk, vehicle_type, vehicle_capacity, vehicle_qty, sort_order)
+         SELECT p.id, p.vehicle_type, p.vehicle_capacity, p.vehicle_qty, 0
+         FROM prospects p
+         WHERE (p.vehicle_type IS NOT NULL OR p.vehicle_capacity IS NOT NULL OR p.vehicle_qty IS NOT NULL)
+           AND NOT EXISTS (SELECT 1 FROM prospect_vehicles v WHERE v.prospect_pk = p.id)"
+    );
+}
+
+/** Rows posted from the Vehicle section, including blank lines. */
+function prospect_vehicle_rows_from_post(): array
+{
+    $types = $_POST['vehicle_type'] ?? [];
+    $caps = $_POST['vehicle_capacity'] ?? [];
+    $qtys = $_POST['vehicle_qty'] ?? [];
+    $ids = $_POST['vehicle_id'] ?? [];
+    if (!is_array($types)) {
+        $types = [$types];
+    }
+    if (!is_array($caps)) {
+        $caps = [$caps];
+    }
+    if (!is_array($qtys)) {
+        $qtys = [$qtys];
+    }
+    if (!is_array($ids)) {
+        $ids = [$ids];
+    }
+    $count = max(count($types), count($caps), count($qtys), count($ids), 1);
+    $rows = [];
+    for ($i = 0; $i < $count; $i++) {
+        $rows[] = [
+            'vehicle_id' => (int) ($ids[$i] ?? 0),
+            'vehicle_type' => sanitize_option_value((string) ($types[$i] ?? ''), 50),
+            'vehicle_capacity' => sanitize_option_value((string) ($caps[$i] ?? ''), 50),
+            'vehicle_qty' => trim((string) ($qtys[$i] ?? '')),
+        ];
+    }
+    return $rows;
+}
+
+/** Drop completely empty vehicle lines before save. */
+function prospect_vehicle_rows_to_save(array $rows): array
+{
+    $kept = [];
+    foreach ($rows as $row) {
+        if (($row['vehicle_type'] ?? '') === '' && ($row['vehicle_capacity'] ?? '') === '' && ($row['vehicle_qty'] ?? '') === '') {
+            continue;
+        }
+        $kept[] = $row;
+    }
+    return $kept;
+}
+
+/** @return string[] */
+function prospect_vehicle_row_errors(array $rows): array
+{
+    $errors = [];
+    $hasType = false;
+    foreach ($rows as $row) {
+        if (($row['vehicle_type'] ?? '') !== '') {
+            $hasType = true;
+            break;
+        }
+    }
+    if (!$hasType) {
+        $errors[] = 'At least one vehicle is required.';
+    }
+    $filled = prospect_vehicle_rows_to_save($rows);
+    if (count($filled) > 20) {
+        $errors[] = 'You can add up to 20 vehicle rows.';
+    }
+    foreach ($rows as $i => $row) {
+        if (($row['vehicle_type'] ?? '') === '' && ($row['vehicle_capacity'] ?? '') === '' && ($row['vehicle_qty'] ?? '') === '') {
+            continue;
+        }
+        $label = 'Vehicle type on row ' . ($i + 1);
+        $optErr = option_value_error((string) $row['vehicle_type'], vehicle_type_options(), $label, false);
+        if ($optErr) {
+            $errors[] = $optErr;
+        }
+        $capErr = option_value_error((string) $row['vehicle_capacity'], vehicle_capacity_options(), 'Capacity on row ' . ($i + 1), false);
+        if ($capErr) {
+            $errors[] = $capErr;
+        }
+        if (($row['vehicle_qty'] ?? '') !== '' && !preg_match('/^\d+$/', (string) $row['vehicle_qty'])) {
+            $errors[] = 'Qty on row ' . ($i + 1) . ' must be a whole number.';
+        }
+    }
+    return $errors;
+}
+
+function load_prospect_vehicles(int $prospectPk): array
+{
+    ensure_prospect_vehicles_schema();
+    $stmt = db()->prepare(
+        'SELECT id, vehicle_type, vehicle_capacity, vehicle_qty, added_by, added_by_name, added_at
+         FROM prospect_vehicles WHERE prospect_pk = ? ORDER BY sort_order, id'
+    );
+    $stmt->execute([$prospectPk]);
+    return $stmt->fetchAll() ?: [];
+}
+
+function save_prospect_vehicles(PDO $pdo, int $prospectPk, array $rows, int $userId, string $userName): void
+{
+    // DDL must not run inside an open transaction (MySQL would commit it early).
+    if (!$pdo->inTransaction()) {
+        ensure_prospect_vehicles_schema();
+    }
+    $existing = [];
+    $prev = $pdo->prepare(
+        'SELECT id, added_by, added_by_name, added_at FROM prospect_vehicles WHERE prospect_pk = ?'
+    );
+    $prev->execute([$prospectPk]);
+    foreach ($prev->fetchAll() as $old) {
+        $existing[(int) $old['id']] = $old;
+    }
+    $pdo->prepare('DELETE FROM prospect_vehicles WHERE prospect_pk = ?')->execute([$prospectPk]);
+    $ins = $pdo->prepare(
+        'INSERT INTO prospect_vehicles
+            (prospect_pk, vehicle_type, vehicle_capacity, vehicle_qty, sort_order, added_by, added_by_name, added_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    $order = 0;
+    $now = date('Y-m-d H:i:s');
+    foreach (prospect_vehicle_rows_to_save($rows) as $row) {
+        $kept = $existing[(int) ($row['vehicle_id'] ?? 0)] ?? null;
+        $ins->execute([
+            $prospectPk,
+            $row['vehicle_type'] !== '' ? $row['vehicle_type'] : null,
+            $row['vehicle_capacity'] !== '' ? $row['vehicle_capacity'] : null,
+            $row['vehicle_qty'] !== '' ? (int) $row['vehicle_qty'] : null,
+            $order,
+            $kept && $kept['added_by'] !== null ? (int) $kept['added_by'] : $userId,
+            $kept && ($kept['added_by_name'] ?? '') !== '' ? $kept['added_by_name'] : $userName,
+            $kept && ($kept['added_at'] ?? '') !== '' ? $kept['added_at'] : $now,
+        ]);
+        $order++;
+    }
+}
+
+function render_prospect_vehicle_row(array $row, string $idSuffix, bool $showRemove = true): void
+{
+    echo '<div class="vehicle-row js-vehicle-row vehicle-line">';
+    echo '<input type="hidden" name="vehicle_id[]" value="' . e((string) ($row['id'] ?? '')) . '">';
+    echo '<div class="form-group"><label>Vehicle Type</label>';
+    render_select_with_add('vehicle_type[]', vehicle_type_options(), (string) ($row['vehicle_type'] ?? ''), [
+        'id' => 'vehicle_type_' . $idSuffix,
+        'allow_add' => false,
+    ]);
+    echo '</div>';
+    echo '<div class="form-group"><label>Capacity</label>';
+    render_select_with_add('vehicle_capacity[]', vehicle_capacity_options(), (string) ($row['vehicle_capacity'] ?? ''), [
+        'id' => 'vehicle_capacity_' . $idSuffix,
+        'allow_add' => false,
+    ]);
+    echo '</div>';
+    echo '<div class="form-group"><label>Qty</label>';
+    echo '<input type="number" name="vehicle_qty[]" min="0" step="1" value="' . e((string) ($row['vehicle_qty'] ?? '')) . '" placeholder="e.g. 2">';
+    echo '</div>';
+    echo '<div class="form-group vehicle-remove-cell">';
+    echo '<label aria-hidden="true">&nbsp;</label>';
+    if ($showRemove) {
+        echo '<button type="button" class="btn btn-secondary js-vehicle-remove">Remove</button>';
+    } else {
+        echo '<button type="button" class="btn btn-secondary vehicle-remove-spacer" tabindex="-1" aria-hidden="true">Remove</button>';
+    }
+    echo '</div>';
+    echo '</div>';
+}
+
+/** Repeatable Vehicle block: Type, Capacity, Qty, with + Add Row. */
+function render_prospect_vehicle_editor(array $rows): void
+{
+    if (!$rows) {
+        $rows = [['vehicle_type' => '', 'vehicle_capacity' => '', 'vehicle_qty' => '']];
+    }
+    echo '<div class="vehicle-rows js-vehicle-rows">';
+    echo '<div class="js-vehicle-list">';
+    foreach (array_values($rows) as $i => $row) {
+        render_prospect_vehicle_row($row, 'r' . $i, $i > 0);
+    }
+    echo '</div>';
+    echo '<template class="js-vehicle-template">';
+    render_prospect_vehicle_row(['vehicle_type' => '', 'vehicle_capacity' => '', 'vehicle_qty' => ''], 'tpl');
+    echo '</template>';
+    echo '<div class="form-actions"><button type="button" class="btn btn-secondary js-vehicle-add">+ Add Row</button></div>';
+    echo '</div>';
+}
+
+/** Billing request types shown before Billing Address on onboarding. */
+function billing_request_options(): array
+{
+    return ['GST Bill', 'RCM Bill', 'EXIM Bill', 'Other'];
+}
+
 /** Vehicle size options for onboarding forms. */
 function vehicle_requirements(): array
 {
-    return ['8ft', '10ft', '14ft', '20ft', 'Other'];
+    return ['Adhoc', 'Dedicate (Fixed Basis)'];
 }
 
 /** Storage / temperature options for onboarding forms. */
@@ -1006,7 +1392,7 @@ function decide_onboarding_approval(int $approvalId, string $decision, string $r
             $o['gstin'],
             $o['registered_address'],
             $o['billing_address'],
-            $o['operating_address'],
+            null,
             $o['service_required'],
             $o['temperature_requirement'],
             $o['commercial_reference'],

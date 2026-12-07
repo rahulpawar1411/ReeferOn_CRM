@@ -96,7 +96,7 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
     <h3>3. Extra details + documents + verification</h3>
     <ul>
         <li>Add only the extra fields: GSTIN, PAN, addresses, vehicle, route, payment terms, etc.</li>
-        <li>Upload documents (GST, PAN, KYC, Agreement, PO/WO, Commercial Approval)</li>
+        <li>Upload documents (GST Certificate, PAN Card, Customer Agreement)</li>
         <li>Each document must be <strong>Received</strong> (file uploaded) or <strong>Not Applicable</strong></li>
         <li>Click <strong>Submit for Admin Approval</strong></li>
         <li>Admin <strong>Approves</strong> or <strong>Rejects</strong> (with remarks). Reject → fix → resubmit</li>

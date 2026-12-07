@@ -13,13 +13,15 @@ CREATE TABLE IF NOT EXISTS onboarding (
   mobile VARCHAR(20) NOT NULL,
   email VARCHAR(150) DEFAULT NULL,
   registered_address TEXT DEFAULT NULL,
+  billing_request VARCHAR(50) DEFAULT NULL,
+  billing_remark VARCHAR(250) DEFAULT NULL,
   billing_address TEXT DEFAULT NULL,
   operating_address TEXT DEFAULT NULL,
   gstin VARCHAR(20) DEFAULT NULL,
   pan VARCHAR(20) DEFAULT NULL,
   service_required ENUM('Transportation','Warehousing','EV','Integrated Supply Chain','Other') NOT NULL,
   temperature_requirement ENUM('Ambient','Chiller','Frozen') NOT NULL,
-  vehicle_requirement ENUM('8ft','10ft','14ft','20ft','Other') DEFAULT NULL,
+  vehicle_requirement VARCHAR(50) DEFAULT NULL,
   storage_requirement ENUM('Ambient','Chiller','Frozen') DEFAULT NULL,
   origin VARCHAR(200) DEFAULT NULL,
   destination VARCHAR(200) DEFAULT NULL,
@@ -47,10 +49,7 @@ CREATE TABLE IF NOT EXISTS onboarding_documents (
   doc_type ENUM(
     'GST Certificate',
     'PAN Card',
-    'Company KYC',
-    'Customer Agreement',
-    'Purchase Order / Work Order',
-    'Commercial Approval'
+    'Customer Agreement'
   ) NOT NULL,
   file_name VARCHAR(255) DEFAULT NULL,
   file_path VARCHAR(500) DEFAULT NULL,

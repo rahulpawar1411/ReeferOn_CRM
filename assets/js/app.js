@@ -8,6 +8,7 @@
  * - Right-side Filters drawer
  * - Dashboard Global Search live suggestions
  * - Inactive / Active confirm popup (type the confirm word)
+ * - Click-to-open option popup (Vehicle Type)
  * - Top-right success toasts
  *
  * List pages use server-side Prev / Next pagination (PHP).
@@ -658,6 +659,101 @@
   window.CRM = window.CRM || {};
   window.CRM.showToast = showToast;
 
+  // --- Click field to open a small option popup ---
+  function bindChoicePopups() {
+    function closeAll() {
+      document.querySelectorAll('.js-choice-popup').forEach(function (pop) {
+        pop.hidden = true;
+      });
+      document.body.classList.remove('choice-popup-open');
+    }
+
+    document.addEventListener('click', function (e) {
+      var openBtn = e.target.closest('.js-choice-open');
+      if (openBtn) {
+        e.preventDefault();
+        var field = openBtn.closest('.js-choice-field');
+        var pop = field && field.querySelector('.js-choice-popup');
+        if (!pop) return;
+        var wasOpen = !pop.hidden;
+        closeAll();
+        if (!wasOpen) {
+          pop.hidden = false;
+          document.body.classList.add('choice-popup-open');
+        }
+        return;
+      }
+
+      var opt = e.target.closest('.js-choice-option');
+      if (opt) {
+        e.preventDefault();
+        var picked = opt.closest('.js-choice-field');
+        if (!picked) return;
+        var value = opt.getAttribute('data-value') || '';
+        var input = picked.querySelector('input[type="hidden"]');
+        var label = picked.querySelector('.js-choice-label');
+        if (input) input.value = value;
+        if (label) label.textContent = value !== '' ? opt.textContent.trim() : 'Select';
+        picked.querySelectorAll('.js-choice-option').forEach(function (btn) {
+          btn.classList.toggle('is-selected', btn === opt);
+        });
+        closeAll();
+        return;
+      }
+
+      if (e.target.closest('.js-choice-close') || e.target.classList.contains('js-choice-popup')) {
+        e.preventDefault();
+        closeAll();
+      }
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeAll();
+    });
+  }
+
+  // --- Vehicle section: add or remove Type / Capacity / Qty rows ---
+  function resetVehicleRow(row) {
+    row.querySelectorAll('input, select').forEach(function (input) {
+      input.value = '';
+      input.removeAttribute('id');
+    });
+    row.querySelectorAll('[id]').forEach(function (el) {
+      el.removeAttribute('id');
+    });
+    var label = row.querySelector('.js-choice-label');
+    if (label) label.textContent = 'Select';
+    row.querySelectorAll('.js-choice-option').forEach(function (btn, index) {
+      btn.classList.toggle('is-selected', index === 0);
+    });
+  }
+
+  function bindVehicleRows() {
+    document.querySelectorAll('.js-vehicle-rows').forEach(function (box) {
+      var list = box.querySelector('.js-vehicle-list');
+      var tpl = box.querySelector('.js-vehicle-template');
+      var add = box.querySelector('.js-vehicle-add');
+      if (!list || !tpl || !add) return;
+
+      add.addEventListener('click', function () {
+        if (list.querySelectorAll('.js-vehicle-row').length >= 20) return;
+        var node = tpl.content.firstElementChild.cloneNode(true);
+        resetVehicleRow(node);
+        list.appendChild(node);
+      });
+
+      list.addEventListener('click', function (e) {
+        var btn = e.target.closest('.js-vehicle-remove');
+        if (!btn || !list.contains(btn)) return;
+        e.preventDefault();
+        var row = btn.closest('.js-vehicle-row');
+        var rows = list.querySelectorAll('.js-vehicle-row');
+        if (!row || rows.length <= 1 || row === rows[0]) return;
+        row.remove();
+      });
+    });
+  }
+
   // --- Inactive popup: must type confirm word (default "inactive") ---
   function bindDeleteConfirm() {
     var modal = document.querySelector('.js-delete-modal');
@@ -807,6 +903,8 @@
     bindExportExcel();
     bindLiveSearch();
     bindGlobalSearchSuggest();
+    bindChoicePopups();
+    bindVehicleRows();
     bindDeleteConfirm();
     bindToasts();
     bindMobileNav();

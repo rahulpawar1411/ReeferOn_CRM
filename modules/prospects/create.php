@@ -9,6 +9,7 @@ $pageTitle = 'Create Prospect';
 $currentPage = 'prospect_create';
 require_once __DIR__ . '/../../includes/functions.php';
 require_perm('prospects.create');
+ensure_prospect_vehicles_schema();
 
 $user = current_user();
 $errors = [];
@@ -25,6 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $city = trim($_POST['city'] ?? '');
     $service_required = sanitize_option_value($_POST['service_required'] ?? '');
     $temperature_requirement = sanitize_option_value($_POST['temperature_requirement'] ?? '', 50);
+    $vehicleRows = prospect_vehicle_rows_from_post();
     $requirement_details = trim($_POST['requirement_details'] ?? '');
     $estimated_monthly_business = trim($_POST['estimated_monthly_business'] ?? '');
     $lead_source = sanitize_option_value($_POST['lead_source'] ?? '');
@@ -42,6 +44,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         option_value_error($lead_source, lead_source_options(), 'Lead Source', true, null, 'lead_source'),
     ] as $optErr) {
         if ($optErr) $errors[] = $optErr;
+    }
+    foreach (prospect_vehicle_row_errors($vehicleRows) as $vehicleErr) {
+        $errors[] = $vehicleErr;
     }
     if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = 'Email ID is invalid.';
     if ($estimated_monthly_business !== '' && !is_numeric($estimated_monthly_business)) {
@@ -111,6 +116,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]);
 
             $pk = (int) $pdo->lastInsertId();
+            save_prospect_vehicles($pdo, $pk, $vehicleRows, (int) $user['id'], (string) $user['name']);
 
             $hist = $pdo->prepare(
                 "INSERT INTO prospect_stage_history (prospect_pk, from_stage, to_stage, remarks, updated_by, updated_by_name)
@@ -204,7 +210,7 @@ require_once __DIR__ . '/../../includes/header.php';
                 <label>Business Type <span class="required">*</span></label>
                 <?php render_select_with_add('business_type', business_types(), $_POST['business_type'] ?? '', [
                     'required' => true,
-                    'help' => 'Business type from the fixed list',
+                    'help' => 'Options are managed in Masters → Dropdowns',
                 ]); ?>
             </div>
 
@@ -238,7 +244,17 @@ require_once __DIR__ . '/../../includes/header.php';
                     'help' => 'Cold-chain temperature band',
                 ]); ?>
             </div>
+        </div>
 
+        <h3 class="form-section">Vehicle</h3>
+        <?php
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            $vehicleRows = [['vehicle_type' => '', 'vehicle_capacity' => '', 'vehicle_qty' => '']];
+        }
+        render_prospect_vehicle_editor($vehicleRows);
+        ?>
+
+        <div class="form-grid">
             <div class="form-group">
                 <label>Estimated Monthly Business (₹)</label>
                 <?php render_input_with_help('estimated_monthly_business', [

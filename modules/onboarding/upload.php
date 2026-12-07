@@ -130,7 +130,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
 <div class="card">
     <h2>Document: <?= e($d['doc_type']) ?></h2>
-    <p class="step-note"><strong>Step 3b – Documents:</strong> Upload GST, PAN, KYC, Agreement, etc. (PDF/JPG, max 5 MB). If rejected, upload a replacement file here.</p>
+    <p class="step-note"><strong>Step 3b – Documents:</strong> Upload GST, PAN, Agreement, etc. (PDF/JPG, max 5 MB). If rejected, upload a replacement file here.</p>
     <p>Onboarding <strong><?= e($d['onboarding_id']) ?></strong> | Current status: <span class="badge"><?= e($d['status']) ?></span></p>
     <?php if (!empty($d['file_path'])): ?>
         <p>

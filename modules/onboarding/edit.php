@@ -31,8 +31,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $mobile = phone_digits($_POST['mobile'] ?? '');
     $email = trim($_POST['email'] ?? '');
     $registered_address = trim($_POST['registered_address'] ?? '');
+    $billing_request = sanitize_option_value($_POST['billing_request'] ?? '', 50);
+    $billing_remark = trim($_POST['billing_remark'] ?? '');
     $billing_address = trim($_POST['billing_address'] ?? '');
-    $operating_address = trim($_POST['operating_address'] ?? '');
     $gstin = strtoupper(trim($_POST['gstin'] ?? ''));
     $pan = strtoupper(trim($_POST['pan'] ?? ''));
     $service_required = sanitize_option_value($_POST['service_required'] ?? '');
@@ -72,6 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         option_value_error($temperature_requirement, temperature_options(), 'Temperature', true, $o['temperature_requirement'] ?? null, 'temperature_requirement'),
         option_value_error($vehicle_requirement, vehicle_requirements(), 'Vehicle Requirement', false, $o['vehicle_requirement'] ?? null, 'vehicle_requirement'),
         option_value_error($storage_requirement, storage_requirements(), 'Storage Requirement', false, $o['storage_requirement'] ?? null, 'storage_requirement'),
+        option_value_error($billing_request, billing_request_options(), 'Billing Request', false, $o['billing_request'] ?? null),
     ] as $optErr) {
         if ($optErr) $errors[] = $optErr;
     }
@@ -84,6 +86,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($gstin === '') $errors[] = 'GSTIN is required before submit.';
         if ($registered_address === '') $errors[] = 'Registered Address is required before submit.';
+        if ($billing_request === '') $errors[] = 'Billing Request is required before submit.';
         if ($pan === '') $errors[] = 'PAN is required before submit.';
         // Every document must be Received (with file) or Not Applicable
         foreach (onboarding_doc_submit_errors($id) as $docErr) {
@@ -98,7 +101,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $upd = db()->prepare(
                 "UPDATE onboarding SET
                     customer_name=?, brand_name=?, business_type=?, contact_person=?, mobile=?, email=?,
-                    registered_address=?, billing_address=?, operating_address=?, gstin=?, pan=?,
+                    registered_address=?, billing_request=?, billing_remark=?, billing_address=?, gstin=?, pan=?,
                     service_required=?, temperature_requirement=?, vehicle_requirement=?, storage_requirement=?,
                     origin=?, destination=?, estimated_monthly_volume=?, business_start_date=?,
                     commercial_reference=?, payment_terms=?, credit_limit=?, overall_status=?, updated_by=?
@@ -112,8 +115,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $mobile,
                 $email !== '' ? $email : null,
                 $registered_address !== '' ? $registered_address : null,
+                $billing_request !== '' ? $billing_request : null,
+                $billing_remark !== '' ? $billing_remark : null,
                 $billing_address !== '' ? $billing_address : null,
-                $operating_address !== '' ? $operating_address : null,
                 $gstin !== '' ? $gstin : null,
                 $pan !== '' ? $pan : null,
                 $service_required,
@@ -200,7 +204,7 @@ require_once __DIR__ . '/../../includes/header.php';
                 <label>Business Type <span class="required">*</span></label>
                 <?php render_select_with_add('business_type', business_types(), $o['business_type'], [
                     'required' => true,
-                    'help' => 'Business type from the fixed list',
+                    'help' => 'Options are managed in Masters → Dropdowns',
                 ]); ?>
             </div>
             <div class="form-group">
@@ -219,13 +223,19 @@ require_once __DIR__ . '/../../includes/header.php';
                 <label>Registered Address</label>
                 <textarea name="registered_address"><?= e($o['registered_address'] ?? '') ?></textarea>
             </div>
+            <div class="form-group">
+                <label>Billing Request <span class="required">*</span></label>
+                <?php render_select_with_add('billing_request', billing_request_options(), $o['billing_request'] ?? '', [
+                    'allow_add' => false,
+                ]); ?>
+            </div>
+            <div class="form-group">
+                <label>Billing Remark</label>
+                <input type="text" name="billing_remark" maxlength="250" value="<?= e($o['billing_remark'] ?? '') ?>" placeholder="Short remark">
+            </div>
             <div class="form-group full">
                 <label>Billing Address</label>
                 <textarea name="billing_address"><?= e($o['billing_address'] ?? '') ?></textarea>
-            </div>
-            <div class="form-group full">
-                <label>Operating Address</label>
-                <textarea name="operating_address"><?= e($o['operating_address'] ?? '') ?></textarea>
             </div>
             <div class="form-group">
                 <label>GSTIN</label>
@@ -256,7 +266,7 @@ require_once __DIR__ . '/../../includes/header.php';
             <div class="form-group">
                 <label>Vehicle Requirement</label>
                 <?php render_select_with_add('vehicle_requirement', vehicle_requirements(), $o['vehicle_requirement'] ?? '', [
-                    'help' => 'Vehicle size',
+                    'help' => 'Adhoc or Dedicate (Fixed Basis)',
                 ]); ?>
             </div>
             <div class="form-group">

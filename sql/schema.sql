@@ -70,14 +70,17 @@ CREATE TABLE IF NOT EXISTS prospects (
   designation VARCHAR(100) DEFAULT NULL,
   mobile VARCHAR(20) NOT NULL,
   email VARCHAR(150) DEFAULT NULL,
-  business_type ENUM('QSR','FMCG','Ice Cream','Retail','Other') NOT NULL,
+  business_type VARCHAR(100) NOT NULL,
   industry VARCHAR(100) DEFAULT NULL,
   city VARCHAR(100) DEFAULT NULL,
-  service_required ENUM('Transportation','Warehousing','EV','Integrated Supply Chain','Other') NOT NULL,
-  temperature_requirement ENUM('Ambient','Chiller','Frozen') NOT NULL,
+  service_required VARCHAR(100) NOT NULL,
+  temperature_requirement VARCHAR(50) NOT NULL,
+  vehicle_type VARCHAR(50) DEFAULT NULL,
+  vehicle_capacity VARCHAR(50) DEFAULT NULL,
+  vehicle_qty INT UNSIGNED DEFAULT NULL,
   requirement_details TEXT DEFAULT NULL,
   estimated_monthly_business DECIMAL(14,2) DEFAULT NULL,
-  lead_source ENUM('Reference','Website','Direct','Other','LinkedIn') NOT NULL,
+  lead_source VARCHAR(100) NOT NULL,
   salesperson_id INT UNSIGNED NOT NULL,
   salesperson_name VARCHAR(150) NOT NULL,
   pipeline_stage ENUM(
@@ -111,6 +114,21 @@ CREATE TABLE IF NOT EXISTS prospects (
   CONSTRAINT fk_prospects_created_by FOREIGN KEY (created_by) REFERENCES users(id)
 ) ENGINE=InnoDB;
 
+-- Extra vehicle lines on a prospect (Type, Capacity, Qty).
+CREATE TABLE IF NOT EXISTS prospect_vehicles (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  prospect_pk INT UNSIGNED NOT NULL,
+  vehicle_type VARCHAR(50) DEFAULT NULL,
+  vehicle_capacity VARCHAR(50) DEFAULT NULL,
+  vehicle_qty INT UNSIGNED DEFAULT NULL,
+  sort_order INT UNSIGNED NOT NULL DEFAULT 0,
+  added_by INT UNSIGNED DEFAULT NULL,
+  added_by_name VARCHAR(150) DEFAULT NULL,
+  added_at DATETIME DEFAULT NULL,
+  KEY idx_prospect_vehicles_pk (prospect_pk),
+  CONSTRAINT fk_prospect_vehicles_prospect FOREIGN KEY (prospect_pk) REFERENCES prospects(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 -- -----------------------------------------------------
 -- Prospect stage history (Phase 2 will use heavily; ready now)
 -- -----------------------------------------------------
@@ -137,7 +155,7 @@ CREATE TABLE IF NOT EXISTS followups (
   company_name VARCHAR(200) NOT NULL,
   contact_person VARCHAR(150) NOT NULL,
   followup_date DATE NOT NULL,
-  interaction_type ENUM('Phone Call','Email','Meeting','WhatsApp','Other') NOT NULL,
+  interaction_type VARCHAR(100) NOT NULL,
   discussion_summary TEXT DEFAULT NULL,
   next_followup_date DATE DEFAULT NULL,
   remarks TEXT DEFAULT NULL,
@@ -179,19 +197,21 @@ CREATE TABLE IF NOT EXISTS onboarding (
   prospect_id VARCHAR(30) NOT NULL,
   customer_name VARCHAR(200) NOT NULL,
   brand_name VARCHAR(200) DEFAULT NULL,
-  business_type ENUM('QSR','FMCG','Ice Cream','Retail','Other') NOT NULL,
+  business_type VARCHAR(100) NOT NULL,
   contact_person VARCHAR(150) NOT NULL,
   mobile VARCHAR(20) NOT NULL,
   email VARCHAR(150) DEFAULT NULL,
   registered_address TEXT DEFAULT NULL,
+  billing_request VARCHAR(50) DEFAULT NULL,
+  billing_remark VARCHAR(250) DEFAULT NULL,
   billing_address TEXT DEFAULT NULL,
   operating_address TEXT DEFAULT NULL,
   gstin VARCHAR(20) DEFAULT NULL,
   pan VARCHAR(20) DEFAULT NULL,
-  service_required ENUM('Transportation','Warehousing','EV','Integrated Supply Chain','Other') NOT NULL,
-  temperature_requirement ENUM('Ambient','Chiller','Frozen') NOT NULL,
-  vehicle_requirement ENUM('8ft','10ft','14ft','20ft','Other') DEFAULT NULL,
-  storage_requirement ENUM('Ambient','Chiller','Frozen') DEFAULT NULL,
+  service_required VARCHAR(100) NOT NULL,
+  temperature_requirement VARCHAR(50) NOT NULL,
+  vehicle_requirement VARCHAR(50) DEFAULT NULL,
+  storage_requirement VARCHAR(50) DEFAULT NULL,
   origin VARCHAR(200) DEFAULT NULL,
   destination VARCHAR(200) DEFAULT NULL,
   estimated_monthly_volume VARCHAR(100) DEFAULT NULL,
@@ -218,10 +238,7 @@ CREATE TABLE IF NOT EXISTS onboarding_documents (
   doc_type ENUM(
     'GST Certificate',
     'PAN Card',
-    'Company KYC',
-    'Customer Agreement',
-    'Purchase Order / Work Order',
-    'Commercial Approval'
+    'Customer Agreement'
   ) NOT NULL,
   file_name VARCHAR(255) DEFAULT NULL,
   file_path VARCHAR(500) DEFAULT NULL,
@@ -263,7 +280,7 @@ CREATE TABLE IF NOT EXISTS customers (
   prospect_pk INT UNSIGNED DEFAULT NULL,
   customer_name VARCHAR(200) NOT NULL,
   brand_name VARCHAR(200) DEFAULT NULL,
-  business_type ENUM('QSR','FMCG','Ice Cream','Retail','Other') NOT NULL,
+  business_type VARCHAR(100) NOT NULL,
   contact_person VARCHAR(150) NOT NULL,
   mobile VARCHAR(20) NOT NULL,
   email VARCHAR(150) DEFAULT NULL,
@@ -272,7 +289,7 @@ CREATE TABLE IF NOT EXISTS customers (
   billing_address TEXT DEFAULT NULL,
   operating_location TEXT DEFAULT NULL,
   services VARCHAR(200) DEFAULT NULL,
-  temperature_requirement ENUM('Ambient','Chiller','Frozen') DEFAULT NULL,
+  temperature_requirement VARCHAR(50) DEFAULT NULL,
   commercial_details VARCHAR(255) DEFAULT NULL,
   payment_terms VARCHAR(100) DEFAULT NULL,
   credit_limit DECIMAL(14,2) DEFAULT NULL,

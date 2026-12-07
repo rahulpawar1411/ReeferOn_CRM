@@ -169,10 +169,7 @@ Only the Approvals screen can decide.</div>
 <ul>
   <li>GST Certificate</li>
   <li>PAN Card</li>
-  <li>Company KYC</li>
   <li>Customer Agreement</li>
-  <li>Purchase Order / Work Order</li>
-  <li>Commercial Approval</li>
 </ul>
 <p>
   After upload, use <strong>View</strong> or <strong>Download</strong> on the onboarding screen.

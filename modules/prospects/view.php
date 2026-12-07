@@ -20,6 +20,8 @@ if (!$p) {
     redirect(base_url('modules/prospects/index.php'));
 }
 
+$vehicles = load_prospect_vehicles($id);
+
 $histStmt = db()->prepare(
     'SELECT * FROM prospect_stage_history WHERE prospect_pk = ? ORDER BY id DESC'
 );
@@ -94,6 +96,21 @@ require_once __DIR__ . '/../../includes/header.php';
         <dt>City</dt><dd><?= e($p['city'] ?? '-') ?></dd>
         <dt>Service Required</dt><dd><?= e($p['service_required']) ?></dd>
         <dt>Temperature</dt><dd><?= e($p['temperature_requirement']) ?></dd>
+    </dl>
+    <h3 class="form-section">Vehicle</h3>
+    <?php if (!$vehicles): ?>
+        <p class="muted">No vehicles added.</p>
+    <?php else: ?>
+        <dl class="dl-grid">
+            <?php foreach ($vehicles as $vehicle): ?>
+                <dt>Vehicle Type</dt><dd><?= e($vehicle['vehicle_type'] ?? '-') ?></dd>
+                <dt>Capacity</dt><dd><?= e($vehicle['vehicle_capacity'] ?? '-') ?></dd>
+                <dt>Qty</dt><dd><?= e($vehicle['vehicle_qty'] ?? '-') ?></dd>
+                <dt>Added by</dt><dd><?= e($vehicle['added_by_name'] ?? '-') ?></dd>
+            <?php endforeach; ?>
+        </dl>
+    <?php endif; ?>
+    <dl class="dl-grid">
         <dt>Est. Monthly Business</dt><dd><?= e(format_money($p['estimated_monthly_business'])) ?></dd>
         <dt>Lead Source</dt><dd><?= e($p['lead_source']) ?></dd>
         <dt>Salesperson</dt><dd><?= e($p['salesperson_name']) ?></dd>

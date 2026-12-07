@@ -169,7 +169,7 @@ require_once __DIR__ . '/../../includes/header.php';
                 <label>Business Type <span class="required">*</span></label>
                 <?php render_select_with_add('business_type', business_types(), $c['business_type'], [
                     'required' => true,
-                    'help' => 'Business type from the fixed list',
+                    'help' => 'Options are managed in Masters → Dropdowns',
                 ]); ?>
             </div>
             <div class="form-group">

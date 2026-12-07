@@ -401,6 +401,11 @@ table.data tr.is-unread td {
 }
 .card h2 { margin: 0 0 12px; font-size: 16px; }
 .card h3 { margin: 20px 0 10px; font-size: 14px; color: #1a3a6b; }
+.form-section {
+  margin: 18px 0 10px;
+  padding-top: 12px;
+  border-top: 1px solid #d5dde8;
+}
 .step-note {
   margin: 0 0 14px;
   padding: 10px 12px;
@@ -727,7 +732,7 @@ body.filter-flip-open {
   color: #fff;
 }
 .masters-dd {
-  max-width: 420px;
+  max-width: 560px;
 }
 .masters-dd .step-note {
   margin-bottom: 12px;
@@ -797,6 +802,24 @@ body.filter-flip-open {
   justify-content: center;
 }
 .masters-dd-list form { margin: 0; }
+.masters-dd-edit {
+  display: flex;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.masters-dd-edit input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid #ccc;
+  font: inherit;
+  background: #fff;
+}
+.masters-dd-edit .btn {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+}
 .masters-dd-add-row {
   display: flex;
   gap: 8px;
@@ -915,12 +938,133 @@ body.delete-modal-open {
   overflow: hidden;
 }
 
+/* Click-to-open option list (Vehicle Type on prospects) */
+.choice-trigger {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid #ccc;
+  font: inherit;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.choice-trigger::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid #66758c;
+}
+.choice-popup-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(15, 25, 45, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.choice-popup-backdrop[hidden] {
+  display: none;
+}
+.choice-popup {
+  width: 100%;
+  max-width: 320px;
+  background: #fff;
+  border: 1px solid #c5d0e0;
+  box-shadow: 0 16px 40px rgba(15, 35, 70, 0.22);
+  padding: 14px 14px 8px;
+}
+.choice-popup-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.choice-popup h2 {
+  margin: 0;
+  font-size: 16px;
+  color: #1a3a6b;
+}
+.choice-popup-x {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: #66758c;
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+  margin-top: -4px;
+}
+.choice-popup-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 240px;
+  overflow: auto;
+}
+.choice-option {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 8px 10px;
+  cursor: pointer;
+  font: inherit;
+  color: #12233f;
+}
+.choice-option:hover,
+.choice-option.is-selected {
+  background: #eef3fb;
+  font-weight: 600;
+}
+body.choice-popup-open {
+  overflow: hidden;
+}
+
+/* Repeatable Vehicle rows — same labels and inputs as the rest of the form */
+.vehicle-rows {
+  margin-bottom: 4px;
+}
+.vehicle-row + .vehicle-row {
+  margin-top: 12px;
+}
+.vehicle-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.7fr) auto;
+  gap: 12px 16px;
+  align-items: end;
+}
+.vehicle-remove-cell .btn {
+  white-space: nowrap;
+}
+.vehicle-remove-spacer {
+  visibility: hidden;
+  pointer-events: none;
+}
+.vehicle-rows > .form-actions {
+  margin-top: 8px;
+  justify-content: flex-end;
+}
+
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px 16px;
 }
 .form-grid .full { grid-column: 1 / -1; }
+.form-grid.form-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 .form-group label {
   display: block;
   margin-bottom: 4px;
@@ -1452,6 +1596,9 @@ code {
   .form-group input,
   .form-group select,
   .form-group textarea,
+  .choice-trigger,
+  .choice-option,
+  .choice-popup h2,
   .tabs a,
   .badge,
   .stat-n,
@@ -1512,7 +1659,12 @@ code {
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
   }
-  .form-grid { grid-template-columns: 1fr; }
+  .form-grid,
+  .form-grid.form-grid-3 { grid-template-columns: 1fr; }
+  .vehicle-line {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 0.7fr) auto;
+    gap: 8px;
+  }
   .dl-grid { grid-template-columns: 1fr; }
   .content { padding: 12px; }
   table.data {
@@ -1545,7 +1697,8 @@ code {
     margin-bottom: 8px;
     line-height: 1.35;
   }
-  .masters-dd-list {
+  .masters-dd-list,
+  .choice-popup-list {
     max-height: 140px;
   }
   .masters-dd-list li {

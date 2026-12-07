@@ -55,8 +55,9 @@ require_once __DIR__ . '/../../includes/header.php';
         <dt>GSTIN</dt><dd><?= e($o['gstin'] ?? '-') ?></dd>
         <dt>PAN</dt><dd><?= e($o['pan'] ?? '-') ?></dd>
         <dt>Registered Address</dt><dd><?= nl2br(e($o['registered_address'] ?? '-')) ?></dd>
+        <dt>Billing Request</dt><dd><?= e($o['billing_request'] ?? '-') ?></dd>
+        <dt>Billing Remark</dt><dd><?= e($o['billing_remark'] ?? '-') ?></dd>
         <dt>Billing Address</dt><dd><?= nl2br(e($o['billing_address'] ?? '-')) ?></dd>
-        <dt>Operating Address</dt><dd><?= nl2br(e($o['operating_address'] ?? '-')) ?></dd>
     </dl>
 </div>
 

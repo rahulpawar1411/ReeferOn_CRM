@@ -3,7 +3,7 @@
  * Masters → Dropdowns
  *
  * Manage extra values for form dropdowns (Business Type, Lead Source, etc.).
- * Built-in options stay fixed; only custom options can be removed.
+ * Every option can be renamed or removed. There is no fixed list.
  * Permission: masters.dropdowns (Admin by default).
  */
 $pageTitle = 'Dropdowns';
@@ -55,7 +55,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    // Remove one custom option (built-in values cannot be deleted)
+    // Rename any option
+    if (!$errors && $action === 'update') {
+        $id = (int) ($_POST['option_id'] ?? 0);
+        $value = trim((string) ($_POST['option_value'] ?? ''));
+        $result = update_dropdown_option($id, $value);
+        if (empty($result['ok'])) {
+            $errors[] = $result['error'] ?? 'Could not update option.';
+        } else {
+            flash('success', !empty($result['unchanged']) ? 'No change.' : 'Updated: ' . ($result['value'] ?? $value), 'edit');
+            redirect($selfUrl . '?field=' . urlencode($fieldKey));
+        }
+    }
+
+    // Remove any option
     if (!$errors && $action === 'delete') {
         $id = (int) ($_POST['option_id'] ?? 0);
         $result = delete_custom_dropdown_option($id);
@@ -69,7 +82,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$standard = standard_options_for($fieldKey);
 $customRows = custom_dropdown_option_rows($fieldKey);
 $fieldLabel = $labels[$fieldKey] ?? $fieldKey;
 
@@ -79,9 +91,9 @@ require_once __DIR__ . '/../../includes/header.php';
 <div class="card masters-dd">
     <h2>Dropdown options</h2>
     <p class="step-note">
-        1) Choose a field &nbsp; 2) Type a new option and click Add.
-        New values appear on Prospects, Customers, Onboarding, and Follow-ups forms.
-        Grey rows are built-in (cannot delete). White rows are custom (Remove allowed).
+        1) Choose a field. 2) Rename an option and click Save, or Remove it.
+        3) Type a new name and click Add. Every option is editable.
+        Changes show on Prospects, Customers, Onboarding, and Follow-ups.
     </p>
 
     <?php if ($errors): ?>
@@ -119,15 +131,15 @@ require_once __DIR__ . '/../../includes/header.php';
     <div class="masters-dd-list-wrap">
         <div class="masters-dd-list-head"><?= e($fieldLabel) ?> list</div>
         <ul class="masters-dd-list">
-            <?php foreach ($standard as $opt): ?>
-                <li class="is-fixed">
-                    <span><?= e($opt) ?></span>
-                    <em>fixed</em>
-                </li>
-            <?php endforeach; ?>
             <?php foreach ($customRows as $row): ?>
                 <li>
-                    <span><?= e($row['option_value']) ?></span>
+                    <form method="post" action="<?= e($selfUrl) ?>?field=<?= e(urlencode($fieldKey)) ?>" class="masters-dd-edit js-no-loader">
+                        <input type="hidden" name="action" value="update">
+                        <input type="hidden" name="field_key" value="<?= e($fieldKey) ?>">
+                        <input type="hidden" name="option_id" value="<?= (int) $row['id'] ?>">
+                        <input type="text" name="option_value" maxlength="100" required value="<?= e($row['option_value']) ?>">
+                        <button type="submit" class="btn btn-secondary">Save</button>
+                    </form>
                     <form method="post" action="<?= e($selfUrl) ?>?field=<?= e(urlencode($fieldKey)) ?>" class="js-no-loader"
                           onsubmit="return confirm('Remove this option?');">
                         <input type="hidden" name="action" value="delete">
@@ -137,7 +149,7 @@ require_once __DIR__ . '/../../includes/header.php';
                     </form>
                 </li>
             <?php endforeach; ?>
-            <?php if (!$standard && !$customRows): ?>
+            <?php if (!$customRows): ?>
                 <li class="is-empty">No options</li>
             <?php endif; ?>
         </ul>

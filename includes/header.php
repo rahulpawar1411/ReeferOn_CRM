@@ -83,9 +83,6 @@ $user = current_user();
             <?php if (can('customers.view')): ?>
                 <a class="<?= $currentPage === 'customers' ? 'active' : '' ?>" href="<?= e(base_url('modules/customers/index.php')) ?>">Customers</a>
             <?php endif; ?>
-            <?php if (can('customers.create')): ?>
-                <a class="<?= $currentPage === 'customer_create' ? 'active' : '' ?>" href="<?= e(base_url('modules/customers/create.php')) ?>">Add Existing Customer</a>
-            <?php endif; ?>
             <?php if (can('notifications.view')): ?>
                 <a class="<?= $currentPage === 'notifications' ? 'active' : '' ?>" href="<?= e(base_url('modules/notifications/index.php')) ?>">Notifications<?php
                     $nUnread = unread_notifications_count();
