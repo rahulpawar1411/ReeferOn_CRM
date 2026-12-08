@@ -49,7 +49,7 @@ $html = <<<'HTML'
 
 <div class="box">
   <strong>One connected journey:</strong>
-  Sales Prospect → Pipeline &amp; Follow-ups → Commercial Approved →
+  Sales Prospect → Pipeline &amp; Lead Progression → Commercial Approved →
   Onboarding + Documents → Admin Approval → Customer Master.
   Sales data is reused — do not retype the same company details.
 </div>
@@ -58,7 +58,7 @@ $html = <<<'HTML'
 <p>
   ReeferON CRM manages cold-chain / logistics sales leads from first contact
   until they become official customers. It keeps Prospect, Onboarding, Approvals,
-  Customers, Follow-ups, Reports, Notifications, Users, and Logs in one system.
+  Customers, Lead Progression, Reports, Notifications, Users, and Logs in one system.
 </p>
 
 <h2>2. Important rules (must follow)</h2>
@@ -97,7 +97,7 @@ Only the Approvals screen can decide.</div>
 <h2>3. How the application works (simple flow)</h2>
 <ol class="steps">
   <li><strong>Create Prospect</strong> – Enter company, contact, mobile, business type, service, temperature, lead source. System gives <code>REO-LEAD-xxxx</code>. Stage starts at New Prospect.</li>
-  <li><strong>Pipeline + Follow-ups</strong> – Move stages (Calling → Meeting → Proposal → Negotiation → Commercial Sent → Commercial Approved). Log every call/meeting in Follow-ups.</li>
+  <li><strong>Pipeline + Lead Progression</strong> – Move stages (Calling → Meeting → Proposal → Negotiation → Commercial Sent → Commercial Approved). Log every call/meeting in Lead Progression.</li>
   <li><strong>Commercial Approved</strong> – When rates are accepted, set this stage. Button <em>Initiate Customer Onboarding</em> appears on Prospect View.</li>
   <li><strong>Onboarding</strong> – Sales data is auto-copied. Add GSTIN, PAN, addresses, vehicle, route, payment terms. Upload documents. Submit for Admin Approval.</li>
   <li><strong>Admin Approval</strong> – Admin Approves or Rejects with remarks. Reject → fix → resubmit.</li>
@@ -124,13 +124,13 @@ Only the Approvals screen can decide.</div>
 <table>
   <tr><th>Menu</th><th>What it is for</th></tr>
   <tr><td>Dashboard</td><td>Live counts and global search (ID, name, mobile, GSTIN)</td></tr>
-  <tr><td>Prospects / New Prospect</td><td>All sales leads — list, filter, create, view, edit</td></tr>
-  <tr><td>Follow-ups</td><td>Calls and meetings — Today / Upcoming / Overdue / Completed</td></tr>
+  <tr><td>All Prospects / New Prospect</td><td>All sales leads — list, filter, create, view, edit</td></tr>
+  <tr><td>Lead Progression</td><td>Calls and meetings — Today / Completed / All</td></tr>
   <tr><td>Onboarding</td><td>Paperwork + documents after Commercial Approved</td></tr>
   <tr><td>Approvals</td><td>Admin Approve / Reject → creates customer code</td></tr>
   <tr><td>Customers / Add Existing</td><td>Official Customer Master; shortcut for old customers</td></tr>
   <tr><td>Reports</td><td>View reports or download Excel (CSV)</td></tr>
-  <tr><td>Notifications</td><td>Alerts (follow-up due, approval pending, code created)</td></tr>
+  <tr><td>Notifications</td><td>Alerts (lead progression due, approval pending, code created)</td></tr>
   <tr><td>Logs</td><td>Full activity audit trail + Excel export</td></tr>
   <tr><td>Roles / Users</td><td>Permission checkboxes and employee logins</td></tr>
   <tr><td>Help</td><td>In-app guide + this Word download</td></tr>
@@ -148,7 +148,7 @@ Only the Approvals screen can decide.</div>
 
 <h2>8. Excel export</h2>
 <ol>
-  <li>Open the list (Prospects / Customers / Onboarding / Logs)</li>
+  <li>Open the list (All Prospects / Customers / Onboarding / Logs)</li>
   <li>Open <strong>Filters</strong></li>
   <li>Select <strong>From date</strong> and <strong>To date</strong></li>
   <li>Click <strong>Apply Filters</strong></li>
@@ -179,7 +179,7 @@ Only the Approvals screen can decide.</div>
 <h2>11. Daily checklist</h2>
 <ol>
   <li>Login</li>
-  <li>Check Follow-ups → Today / Overdue</li>
+  <li>Check Lead Progression → Today</li>
   <li>Move open prospects in the pipeline</li>
   <li>Complete pending onboarding documents and Submit</li>
   <li>Admin: clear Pending Approvals</li>

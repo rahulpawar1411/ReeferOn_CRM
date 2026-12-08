@@ -52,8 +52,8 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
     <h2>Full journey (simple)</h2>
     <ol class="help-steps">
         <li><strong>New lead</strong> → Create Prospect → ID <code>REO-LEAD-xxxx</code></li>
-        <li><strong>Sales process</strong> → Change Stage + Follow-ups (calls / meetings)</li>
-        <li><strong>Deal accepted</strong> → Stage = <em>Commercial Approved</em></li>
+        <li><strong>Sales process</strong> → Change Status + Lead Progression (calls / meetings)</li>
+        <li><strong>Deal accepted</strong> → Stage = <em>Completed</em></li>
         <li><strong>Paperwork</strong> → Initiate Onboarding (sales data auto-copied) → extra details + documents</li>
         <li><strong>Submit</strong> → Admin Approve / Reject</li>
         <li><strong>Approve</strong> → Customer Code <code>REO-CUS-xxxx</code> → Customer Master → Activated</li>
@@ -82,12 +82,12 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
     <ul>
         <li>Company name, contact person, mobile, email, business type, service, temperature, etc.</li>
         <li>System creates Prospect ID: <code>REO-LEAD-xxxx</code></li>
-        <li>Sales moves the lead through the pipeline and logs follow-ups</li>
+        <li>Sales moves the lead through the pipeline and logs lead progression</li>
     </ul>
 
-    <h3>2. Commercial Approved → Onboarding starts</h3>
+    <h3>2. Completed → Onboarding starts</h3>
     <ul>
-        <li>When rates are accepted, set stage to <strong>Commercial Approved</strong></li>
+        <li>When rates are accepted, set status to <strong>Completed</strong></li>
         <li>Click <strong>Initiate Customer Onboarding</strong></li>
         <li>CRM <strong>auto-copies</strong> the prospect’s initial data into onboarding</li>
         <li>Onboarding ID: <code>REO-ONB-xxxx</code></li>
@@ -113,7 +113,7 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
         <strong>Important</strong>
         <ul>
             <li>One connected path — no duplicate re-entry of company details</li>
-            <li>Onboarding cannot start before Commercial Approved</li>
+            <li>Onboarding cannot start before Completed</li>
             <li>Customer code is created only after Admin Approve</li>
             <li>Old customers already doing business can use <em>Add Existing Customer</em> (skip pipeline)</li>
         </ul>
@@ -149,7 +149,7 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
         </tr>
         <tr>
             <td><code>REO-ONB-xxxx</code></td>
-            <td>When you start onboarding after Commercial Approved</td>
+            <td>When you start onboarding after Completed</td>
             <td>Prospect View → <strong>Initiate Customer Onboarding</strong></td>
         </tr>
         <tr>
@@ -209,7 +209,7 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
         <tr><td><strong>Runtime</strong></td><td>PHP version, PDO MySQL, GD, file uploads, timezone, temp user note</td></tr>
         <tr><td><strong>Files</strong></td><td>uploads/documents writable, logo file, schema.sql present</td></tr>
         <tr><td><strong>Database</strong></td><td>MySQL connection + version</td></tr>
-        <tr><td><strong>Tables</strong></td><td>users, prospects, followups, onboarding, documents, approvals, customers, audit_logs, notifications, sequences — with row counts</td></tr>
+        <tr><td><strong>Tables</strong></td><td>users, prospects, lead_progressions, onboarding, documents, approvals, customers, audit_logs, notifications, sequences — with row counts</td></tr>
         <tr><td><strong>Sequences</strong></td><td>Next REO-LEAD / REO-ONB / REO-CUS values</td></tr>
         <tr><td><strong>Auth prep</strong></td><td>Temp System User row exists (login comes later)</td></tr>
         </tbody>
@@ -249,15 +249,15 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
         </thead>
         <tbody>
         <tr><td><strong>Dashboard</strong></td><td>Live counts + global search (Prospect ID, Customer Code, name, mobile, GSTIN)</td></tr>
-        <tr><td><strong>Prospects</strong></td><td>List, search, filter, view and edit all sales leads</td></tr>
+        <tr><td><strong>All Prospects</strong></td><td>List, search, filter, view and edit all sales leads</td></tr>
         <tr><td><strong>New Prospect</strong></td><td>Create a new lead with initial sales data</td></tr>
-        <tr><td><strong>Follow-ups</strong></td><td>Track calls/meetings — Today / Upcoming / Overdue / Completed</td></tr>
-        <tr><td><strong>Onboarding</strong></td><td>Paperwork after Commercial Approved — extra details + documents</td></tr>
+        <tr><td><strong>Lead Progression</strong></td><td>Track calls/meetings — Today / Completed / All</td></tr>
+        <tr><td><strong>Onboarding</strong></td><td>Paperwork after Completed — extra details + documents</td></tr>
         <tr><td><strong>Approvals</strong></td><td>Admin Approve / Reject → creates customer code</td></tr>
         <tr><td><strong>Customers</strong></td><td>Official Customer Master — view / edit / status</td></tr>
         <tr><td><strong>Add Existing Customer</strong></td><td>Add old customers without the prospect pipeline</td></tr>
         <tr><td><strong>Reports</strong></td><td>View reports and download Excel (CSV)</td></tr>
-        <tr><td><strong>Notifications</strong></td><td>Alerts: follow-up due, approval pending, code generated, etc.</td></tr>
+        <tr><td><strong>Notifications</strong></td><td>Alerts: lead progression due, approval pending, code generated, etc.</td></tr>
         <tr><td><strong>Logs</strong></td><td>Full activity log — every create/update/stage/doc/approval/customer action (35 rows per page)</td></tr>
         <tr><td><strong>Help</strong></td><td>This guide</td></tr>
         <tr><td><strong>Roles</strong></td><td>Checkbox access — Admin / Salesperson / Management / Viewer defaults (fully customizable)</td></tr>
@@ -272,13 +272,13 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
 <div class="card">
     <h2>Step 1 – Create Prospect (New Lead)</h2>
     <p><strong>What to do:</strong> Enter company name, contact, mobile, business type, service, temperature, lead source, then save.</p>
-    <p><strong>What the system does:</strong> Creates auto ID <code>REO-LEAD-xxxx</code>. Starting stage = New Prospect.</p>
+    <p><strong>What the system does:</strong> Creates auto ID <code>REO-LEAD-xxxx</code>. Starting status = Open.</p>
     <div class="help-next">
         <strong>After this step → what next?</strong>
         <ul>
             <li>Open the prospect <em>View</em> page</li>
-            <li>Use <strong>Change Stage</strong> to move the pipeline (Calling / Meeting…)</li>
-            <li>Use <strong>Add Follow-up</strong> to set the next call/meeting date</li>
+            <li>Use <strong>Change Status</strong> for Open / Completed / Hold / Lost</li>
+            <li>Use <strong>Add Lead Progression</strong> to set the next call/meeting date</li>
         </ul>
     </div>
     <p>
@@ -290,21 +290,21 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
 
 <?php if ($step === '2'): ?>
 <div class="card">
-    <h2>Step 2 – Pipeline + Follow-ups</h2>
+    <h2>Step 2 – Pipeline + Lead Progression</h2>
     <p><strong>What to do:</strong> Move the lead through stages and record every call/meeting.</p>
-    <p><strong>Stage order:</strong> New Prospect → Calling → Meeting → Proposal Sent → Negotiation → Commercial Sent → <strong>Commercial Approved</strong> → Onboarding → Customer Activated</p>
-    <p>(Also available: Lost / On Hold / Cancelled.)</p>
+    <p><strong>Status:</strong> <strong>Open</strong> → <strong>Completed</strong> (ready for onboarding) / <strong>Hold</strong> / <strong>Lost</strong></p>
+    <p>Starting status for new prospects is <strong>Open</strong>.</p>
     <div class="help-next">
         <strong>After this step → what next?</strong>
         <ul>
-            <li>When the customer accepts rates → set stage to <strong>Commercial Approved</strong></li>
+            <li>When the customer accepts rates → set status to <strong>Completed</strong></li>
             <li>On Prospect View, the button <strong>Initiate Customer Onboarding</strong> appears</li>
-            <li>Onboarding cannot start before Commercial Approved</li>
+            <li>Onboarding cannot start before Completed</li>
         </ul>
     </div>
     <p>
-        <a class="btn" href="<?= e(base_url('modules/prospects/index.php')) ?>">Open: Prospects</a>
-        <a class="btn btn-secondary" href="<?= e(base_url('modules/followups/index.php')) ?>">Open: Follow-ups</a>
+        <a class="btn" href="<?= e(base_url('modules/prospects/index.php')) ?>">Open: All Prospects</a>
+        <a class="btn btn-secondary" href="<?= e(base_url('modules/lead_progression/index.php')) ?>">Open: Lead Progression</a>
         <a class="btn btn-secondary" href="?step=3">Next: Onboarding help →</a>
     </p>
 </div>
@@ -315,10 +315,10 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
     <h2>Step 3 – Onboarding + Documents</h2>
     <p><strong>What to do:</strong></p>
     <ol>
-        <li>On a Commercial Approved prospect, click <strong>Initiate Customer Onboarding</strong></li>
+        <li>On a Completed prospect, click <strong>Initiate Customer Onboarding</strong></li>
         <li>Name/contact/service data is already copied from Sales</li>
-        <li><strong>Edit Details</strong> — fill GSTIN, PAN, addresses, vehicle, route, payment terms, etc.</li>
-        <li>Documents: each type must be <strong>Received</strong> (file uploaded) or <strong>Not Applicable</strong></li>
+        <li><strong>Let's Onboard</strong> — fill GSTIN, PAN, addresses, customer type, POD/Invoice, etc., and upload documents</li>
+        <li>Documents (under Let's Onboard): each type must be <strong>Received</strong> (file uploaded) or <strong>Not Applicable</strong></li>
         <li>Click <strong>Submit for Admin Approval</strong></li>
     </ol>
     <div class="help-next">
@@ -387,13 +387,13 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
     <ul>
         <li><strong>Dashboard</strong> — live counts + global search</li>
         <li><strong>Reports</strong> — open on screen or download Excel (CSV)</li>
-        <li><strong>Notifications</strong> — follow-up due, approval pending, customer code generated, document rejected</li>
+        <li><strong>Notifications</strong> — lead progression due, approval pending, customer code generated, document rejected</li>
         <li><strong>Logs</strong> — full activity audit trail (filter + Excel export)</li>
     </ul>
     <div class="help-next">
         <strong>After this step → what next?</strong>
         <ul>
-            <li>Daily: check Follow-ups Today / Overdue</li>
+            <li>Daily: check Lead Progression Today</li>
             <li>Clear Pending Approvals</li>
             <li>Login + roles come in the next phase (currently temp System User)</li>
         </ul>
@@ -435,7 +435,7 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
     <ul>
         <li>IDs (<code>REO-LEAD</code> / <code>REO-ONB</code> / <code>REO-CUS</code>) cannot be edited by users — see <a href="?step=codes">Auto codes</a></li>
         <li>No permanent delete — use status (Inactive / Cancelled / On Hold)</li>
-        <li>Onboarding only after <strong>Commercial Approved</strong></li>
+        <li>Onboarding only after <strong>Completed</strong></li>
         <li>Before Submit, all documents must be Received or Not Applicable</li>
         <li>Customer code only after <strong>Admin Approve</strong></li>
         <li>Do not retype the same data — modules are connected</li>
@@ -445,7 +445,7 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
     <h3>Stuck? Check this order</h3>
     <ol class="help-steps">
         <li>Prospect created?</li>
-        <li>Stage = Commercial Approved?</li>
+        <li>Stage = Completed?</li>
         <li>Onboarding initiated + details + docs + Submit?</li>
         <li>Approvals → Admin Decide?</li>
         <li>Customer code visible under Customers?</li>

@@ -19,7 +19,7 @@ $alters = [
     "ALTER TABLE onboarding MODIFY temperature_requirement VARCHAR(50) NOT NULL",
     "ALTER TABLE onboarding MODIFY vehicle_requirement VARCHAR(50) NULL",
     "ALTER TABLE onboarding MODIFY storage_requirement VARCHAR(50) NULL",
-    "ALTER TABLE followups MODIFY interaction_type VARCHAR(100) NOT NULL",
+    "ALTER TABLE lead_progressions MODIFY interaction_type VARCHAR(100) NOT NULL",
 ];
 
 foreach ($alters as $sql) {

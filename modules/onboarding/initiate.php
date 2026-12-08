@@ -2,11 +2,14 @@
 /**
  * Initiate onboarding
  *
- * Starts onboarding from a Commercial Approved prospect (copies sales data).
+ * Starts onboarding from a Completed / Commercial Approved prospect (copies sales data).
  * Also creates pending document rows and Admin approval.
  */
 require_once __DIR__ . '/../../includes/functions.php';
 require_perm('onboarding.edit');
+ensure_prospect_status_schema();
+ensure_transportation_type_schema();
+ensure_service_requirement_file_schema();
 
 $prospectPk = (int) ($_GET['prospect_id'] ?? 0);
 $user = current_user();
@@ -29,8 +32,8 @@ if ($existing) {
     redirect(base_url('modules/onboarding/view.php?id=' . $existing['id']));
 }
 
-if ($p['pipeline_stage'] !== 'Commercial Approved') {
-    flash('error', 'Onboarding only after Commercial Approved. Current stage: ' . $p['pipeline_stage']);
+if (!in_array($p['status'], ['Completed', 'Commercial Approved'], true)) {
+    flash('error', 'Onboarding only after Completed. Current status: ' . $p['status']);
     redirect(base_url('modules/prospects/view.php?id=' . $prospectPk));
 }
 
@@ -45,9 +48,10 @@ try {
         "INSERT INTO onboarding (
             onboarding_id, prospect_pk, prospect_id,
             customer_name, business_type, contact_person, mobile, email,
-            service_required, temperature_requirement,
+            service_required, transportation_type, storage_type, temperature_requirement,
+            service_file_name, service_file_path, service_file_size, service_file_mime,
             overall_status, created_by
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Draft', ?)"
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Draft', ?)"
     );
     $ins->execute([
         $onboardingId,
@@ -59,7 +63,13 @@ try {
         $p['mobile'],
         $p['email'],
         $p['service_required'],
+        $p['transportation_type'] ?? null,
+        $p['storage_type'] ?? null,
         $p['temperature_requirement'],
+        $p['service_file_name'] ?? null,
+        $p['service_file_path'] ?? null,
+        $p['service_file_size'] ?? null,
+        $p['service_file_mime'] ?? null,
         $user['id'],
     ]);
     $onboardingPk = (int) $pdo->lastInsertId();

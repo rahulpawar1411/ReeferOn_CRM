@@ -18,7 +18,7 @@ if (!$p) {
     redirect(base_url('modules/prospects/index.php'));
 }
 
-if ($p['status'] === 'Active') {
+if ($p['status'] !== 'Inactive') {
     flash('error', 'Prospect is already Active.');
     redirect(base_url('modules/prospects/view.php?id=' . $id));
 }

@@ -399,7 +399,13 @@ table.data tr.is-unread td {
   padding: 16px;
   margin-bottom: 16px;
 }
-.card h2 { margin: 0 0 12px; font-size: 16px; }
+.card h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+  color: #1a3a6b;
+  border-bottom: 2px solid #1a3a6b;
+  padding-bottom: 6px;
+}
 .card h3 { margin: 20px 0 10px; font-size: 14px; color: #1a3a6b; }
 .form-section {
   margin: 18px 0 10px;
@@ -1059,7 +1065,10 @@ body.choice-popup-open {
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 16px;
+  gap: 16px 16px;
+}
+.form-grid + .form-grid {
+  margin-top: 16px;
 }
 .form-grid .full { grid-column: 1 / -1; }
 .form-grid.form-grid-3 {
@@ -1121,6 +1130,109 @@ table.data tr:nth-child(even) { background: #fafbfc; }
   background: #f5f5f5;
   font-size: 12px;
 }
+
+/* Service Requirement → Transportation subtype checkboxes */
+.service-sub-box {
+  grid-column: 1 / -1;
+  border: 1px solid #d5dde8;
+  background: #f7f9fc;
+  padding: 12px 14px;
+}
+.service-sub-box[hidden] {
+  display: none !important;
+}
+/* Keep Temperature as one half-width field on the next row (does not jump beside Service) */
+.form-grid > .js-temp-next-row {
+  grid-column-start: 1;
+}
+.service-sub-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+.service-sub-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: normal;
+  cursor: pointer;
+  margin: 0;
+}
+.service-sub-check input {
+  width: auto;
+  margin: 0;
+}
+.service-file-upload {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed #c5d0e0;
+}
+.service-file-label {
+  display: block;
+  font-weight: bold;
+  margin-bottom: 4px;
+}
+.service-file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.service-file-upload input[type="file"] {
+  width: 100%;
+  max-width: 420px;
+  padding: 6px;
+  background: #fff;
+}
+
+/* Transportation Requirement Form */
+.tr-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.tr-card {
+  border: 1px solid #d5dde8;
+  background: #f7f9fc;
+  padding: 14px;
+  margin-bottom: 14px;
+}
+.tr-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #c5d0e0;
+}
+.tr-card-head strong {
+  color: #1a3a6b;
+  font-size: 15px;
+}
+.tr-card-head .btn { margin-left: auto; }
+.table-scroll { overflow-x: auto; }
+@media (max-width: 720px) {
+  .tr-card { padding: 10px; }
+}
+/* Status: text color only (no fill) */
+.badge.badge-open,
+.badge.badge-completed,
+.badge.badge-hold,
+.badge.badge-lost,
+.badge.badge-inactive,
+.badge.badge-active,
+.badge.badge-pending {
+  background: transparent;
+  border-color: transparent;
+  padding-left: 0;
+  padding-right: 0;
+  font-weight: 700;
+}
+.badge-open { color: #1a6bb5; }
+.badge-completed { color: #1b7a3a; }
+.badge-hold { color: #c47a00; }
+.badge-lost { color: #c62828; }
+.badge-inactive { color: #6b7280; }
+.badge-active { color: #1b7a3a; }
+.badge-pending { color: #3a5a8a; }
 .dl-grid {
   display: grid;
   grid-template-columns: 180px 1fr;

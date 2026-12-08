@@ -111,13 +111,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'Document Rejected',
                     'Document Rejected',
                     $d['onboarding_id'] . ' – ' . $d['doc_type'] . ' rejected.',
-                    base_url('modules/onboarding/view.php?id=' . $d['onboarding_pk']),
+                    base_url('modules/onboarding/edit.php?id=' . $d['onboarding_pk']),
                     'onboarding',
                     $d['onboarding_id']
                 );
             }
             flash('success', $d['doc_type'] . ' updated.', 'edit');
-            redirect(base_url('modules/onboarding/view.php?id=' . $d['onboarding_pk']));
+            redirect(base_url('modules/onboarding/edit.php?id=' . $d['onboarding_pk']));
         } catch (Throwable $e) {
             $errors[] = 'Could not save: ' . $e->getMessage();
         }
@@ -130,7 +130,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
 <div class="card">
     <h2>Document: <?= e($d['doc_type']) ?></h2>
-    <p class="step-note"><strong>Step 3b – Documents:</strong> Upload GST, PAN, Agreement, etc. (PDF/JPG, max 5 MB). If rejected, upload a replacement file here.</p>
+    <p class="step-note"><strong>Let's Onboard – Documents:</strong> Upload GST, PAN, Agreement, etc. (PDF/JPG, max 5 MB). If rejected, upload a replacement file here.</p>
     <p>Onboarding <strong><?= e($d['onboarding_id']) ?></strong> | Current status: <span class="badge"><?= e($d['status']) ?></span></p>
     <?php if (!empty($d['file_path'])): ?>
         <p>
@@ -171,7 +171,7 @@ require_once __DIR__ . '/../../includes/header.php';
         </div>
         <div class="form-actions">
             <button type="submit" class="btn">Save Document</button>
-            <a class="btn btn-secondary" href="<?= e(base_url('modules/onboarding/view.php?id=' . $d['onboarding_pk'])) ?>">Cancel</a>
+            <a class="btn btn-secondary" href="<?= e(base_url('modules/onboarding/edit.php?id=' . $d['onboarding_pk'])) ?>">Back to Let's Onboard</a>
         </div>
     </form>
 </div>

@@ -29,7 +29,7 @@ foreach ($raw['prospects'] as $r) {
     $items[] = [
         'type' => 'Prospect',
         'label' => $r['prospect_id'] . ' — ' . ($r['company_name'] ?: '—'),
-        'sub' => trim(($r['contact_person'] ?? '') . ($r['mobile'] ? ' · ' . $r['mobile'] : '') . ' · ' . ($r['pipeline_stage'] ?? '')),
+        'sub' => trim(($r['contact_person'] ?? '') . ($r['mobile'] ? ' · ' . $r['mobile'] : '') . ' · ' . ($r['status'] ?? '')),
         'url' => base_url('modules/prospects/view.php?id=' . (int) $r['id']),
     ];
 }

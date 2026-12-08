@@ -26,7 +26,7 @@ foreach ($prospects as $i => $p) {
     $nextDate = date('Y-m-d', strtotime('+' . (3 + $i) . ' days'));
     $pdo->prepare(
         "UPDATE prospects SET
-            next_followup_date = ?,
+            next_progression_date = ?,
             requirement_details = ?,
             remarks = ?,
             salesperson_name = ?,
@@ -59,15 +59,15 @@ foreach ($prospects as $i => $p) {
         $insH->execute([$p['id'], 'Commercial Approved', 'Onboarding', 'Onboarding initiated', $userId, $userName]);
     }
 
-    $fu = $pdo->prepare('SELECT COUNT(*) FROM followups WHERE prospect_pk = ?');
+    $fu = $pdo->prepare('SELECT COUNT(*) FROM lead_progressions WHERE prospect_pk = ?');
     $fu->execute([$p['id']]);
     if ((int) $fu->fetchColumn() === 0) {
         $pdo->prepare(
-            "INSERT INTO followups (
-                prospect_pk, prospect_id, company_name, contact_person, followup_date,
-                interaction_type, discussion_summary, next_followup_date, remarks, status,
+            "INSERT INTO lead_progressions (
+                prospect_pk, prospect_id, company_name, contact_person, progression_date,
+                interaction_type, discussion_summary, next_progression_date, remarks, status,
                 created_by, created_by_name
-             ) VALUES (?, ?, ?, ?, CURDATE(), 'Phone Call', ?, ?, 'Dummy follow-up – all fields', 'Open', ?, ?)"
+             ) VALUES (?, ?, ?, ?, CURDATE(), 'Phone Call', ?, ?, 'Dummy lead progression – all fields', 'Open', ?, ?)"
         )->execute([
             $p['id'],
             $p['prospect_id'],
@@ -81,9 +81,9 @@ foreach ($prospects as $i => $p) {
             $userName,
         ]);
         $pdo->prepare(
-            "INSERT INTO followups (
-                prospect_pk, prospect_id, company_name, contact_person, followup_date,
-                interaction_type, discussion_summary, next_followup_date, remarks, status,
+            "INSERT INTO lead_progressions (
+                prospect_pk, prospect_id, company_name, contact_person, progression_date,
+                interaction_type, discussion_summary, next_progression_date, remarks, status,
                 created_by, created_by_name
              ) VALUES (?, ?, ?, ?, DATE_SUB(CURDATE(), INTERVAL 2 DAY), 'Meeting', ?, NULL, 'Completed dummy meeting', 'Completed', ?, ?)"
         )->execute([
@@ -186,5 +186,5 @@ foreach ($customers as $c) {
 echo "prospects=" . (int) $pdo->query('SELECT COUNT(*) FROM prospects')->fetchColumn() . PHP_EOL;
 echo "onboarding=" . (int) $pdo->query('SELECT COUNT(*) FROM onboarding')->fetchColumn() . PHP_EOL;
 echo "customers=" . (int) $pdo->query('SELECT COUNT(*) FROM customers')->fetchColumn() . PHP_EOL;
-echo "followups=" . (int) $pdo->query('SELECT COUNT(*) FROM followups')->fetchColumn() . PHP_EOL;
+echo "lead_progressions=" . (int) $pdo->query('SELECT COUNT(*) FROM lead_progressions')->fetchColumn() . PHP_EOL;
 echo "OK\n";

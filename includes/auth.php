@@ -25,16 +25,16 @@ function permission_catalog(): array
 {
     return [
         'dashboard.view' => 'Dashboard – View',
-        'prospects.view' => 'Prospects – View',
-        'prospects.create' => 'Prospects – Create',
-        'prospects.edit' => 'Prospects – Edit',
-        'prospects.stage' => 'Prospects – Change stage',
+        'prospects.view' => 'All Prospects – View',
+        'prospects.create' => 'All Prospects – Create',
+        'prospects.edit' => 'All Prospects – Edit',
+        'prospects.stage' => 'All Prospects – Change status',
         // Inactive = soft status only. Default ON for Admin; grant to others via checkbox.
         'prospects.delete' => 'Inactive Prospects – give only to trusted roles (Admin default)',
-        'followups.view' => 'Follow-ups – View',
-        'followups.create' => 'Follow-ups – Create / Complete',
+        'lead_progression.view' => 'Lead Progression – View',
+        'lead_progression.create' => 'Lead Progression – Create / Complete',
         'onboarding.view' => 'Onboarding – View',
-        'onboarding.edit' => 'Onboarding – Edit / Documents / Submit',
+        'onboarding.edit' => "Onboarding – Let's Onboard / Documents / Submit",
         'onboarding.delete_docs' => 'Clear Document files – give only to trusted roles (Admin default)',
         'approvals.view' => 'Approvals – View',
         'approvals.decide' => 'Approvals – Approve / Reject',
@@ -58,7 +58,7 @@ function permission_groups(): array
 {
     return [
         'Dashboard' => ['dashboard.view'],
-        'Sales' => ['prospects.view', 'prospects.create', 'prospects.edit', 'prospects.stage', 'followups.view', 'followups.create'],
+        'Sales' => ['prospects.view', 'prospects.create', 'prospects.edit', 'prospects.stage', 'lead_progression.view', 'lead_progression.create'],
         'Onboarding' => ['onboarding.view', 'onboarding.edit'],
         'Account / Approvals' => ['approvals.view', 'approvals.decide', 'customers.view', 'customers.create', 'customers.edit'],
         'Inactive / Clear (Admin default – tick to give others access)' => [
@@ -96,7 +96,7 @@ function role_default_checks(string $key): array
             return $set([
                 'dashboard.view',
                 'prospects.view', 'prospects.create', 'prospects.edit', 'prospects.stage',
-                'followups.view', 'followups.create',
+                'lead_progression.view', 'lead_progression.create',
                 'onboarding.view', 'onboarding.edit',
                 'customers.view',
                 'reports.view',
@@ -108,7 +108,7 @@ function role_default_checks(string $key): array
             return $set([
                 'dashboard.view',
                 'prospects.view',
-                'followups.view',
+                'lead_progression.view',
                 'onboarding.view',
                 'approvals.view',
                 'customers.view',
@@ -122,7 +122,7 @@ function role_default_checks(string $key): array
             return $set([
                 'dashboard.view',
                 'prospects.view',
-                'followups.view',
+                'lead_progression.view',
                 'onboarding.view',
                 'customers.view',
                 'reports.view',
@@ -182,7 +182,7 @@ function seed_default_roles(): void
     // Rename legacy role names → standard set
     $renames = [
         'Account' => ['Admin', 'Admin – approvals, customers, users, reports (editable checkboxes)'],
-        'Sales' => ['Salesperson', 'Salesperson – prospects, follow-ups, onboarding (editable checkboxes)'],
+        'Sales' => ['Salesperson', 'Salesperson – prospects, lead progression, onboarding (editable checkboxes)'],
     ];
     foreach ($renames as $old => [$new, $desc]) {
         $hasOld = $pdo->prepare('SELECT id FROM roles WHERE name = ?');
@@ -208,7 +208,7 @@ function seed_default_roles(): void
     $seeds = [
         ['Super Admin', 'Full access to everything', 'super_admin', 1],
         ['Admin', 'Admin – approvals, customers, users, reports (customize with checkboxes)', 'admin', 1],
-        ['Salesperson', 'Salesperson – prospects, follow-ups, onboarding (customize with checkboxes)', 'salesperson', 1],
+        ['Salesperson', 'Salesperson – prospects, lead progression, onboarding (customize with checkboxes)', 'salesperson', 1],
         ['Management', 'Management – view data + reports export (customize with checkboxes)', 'management', 1],
         ['Viewer', 'Viewer – read-only access (customize with checkboxes)', 'viewer', 1],
     ];
@@ -282,6 +282,13 @@ function decode_permissions(?string $json): array
         if (array_key_exists($k, $all)) {
             $all[$k] = (bool) $v;
         }
+    }
+    // Legacy Follow-ups keys → Lead Progression
+    if (!empty($data['followups.view'])) {
+        $all['lead_progression.view'] = true;
+    }
+    if (!empty($data['followups.create'])) {
+        $all['lead_progression.create'] = true;
     }
     return $all;
 }

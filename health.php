@@ -56,7 +56,7 @@ $requiredTables = [
     'id_sequences',
     'prospects',
     'prospect_stage_history',
-    'followups',
+    'lead_progressions',
     'onboarding',
     'onboarding_documents',
     'onboarding_approvals',

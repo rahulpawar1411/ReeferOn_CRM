@@ -4,10 +4,13 @@
  *
  * Fill GST/PAN/addresses and submit for Admin approval when ready.
  */
-$pageTitle = 'Edit Onboarding';
+$pageTitle = "Let's Onboard";
 $currentPage = 'onboarding';
 require_once __DIR__ . '/../../includes/functions.php';
 require_perm('onboarding.edit');
+ensure_onboarding_customer_type_schema();
+ensure_transportation_type_schema();
+ensure_service_requirement_file_schema();
 
 $id = (int) ($_GET['id'] ?? 0);
 $stmt = db()->prepare('SELECT * FROM onboarding WHERE id = ?');
@@ -31,13 +34,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $mobile = phone_digits($_POST['mobile'] ?? '');
     $email = trim($_POST['email'] ?? '');
     $registered_address = trim($_POST['registered_address'] ?? '');
+    $customer_type = sanitize_option_value($_POST['customer_type'] ?? '', 50);
+    $customer_type_remark = trim($_POST['customer_type_remark'] ?? '');
     $billing_request = sanitize_option_value($_POST['billing_request'] ?? '', 50);
+    $pod_requirement = sanitize_option_value($_POST['pod_requirement'] ?? '', 50);
+    $invoice_requirement = sanitize_option_value($_POST['invoice_requirement'] ?? '', 50);
     $billing_remark = trim($_POST['billing_remark'] ?? '');
     $billing_address = trim($_POST['billing_address'] ?? '');
     $gstin = strtoupper(trim($_POST['gstin'] ?? ''));
     $pan = strtoupper(trim($_POST['pan'] ?? ''));
     $service_required = sanitize_option_value($_POST['service_required'] ?? '');
-    $temperature_requirement = sanitize_option_value($_POST['temperature_requirement'] ?? '', 50);
+    $transportation_type = parse_transportation_type_post($service_required);
+    $storage_type = parse_storage_type_post($service_required);
+    $temperature_requirement = sanitize_option_value($_POST['temperature_requirement'] ?? '', 120);
     $vehicle_requirement = sanitize_option_value($_POST['vehicle_requirement'] ?? '', 50);
     $storage_requirement = sanitize_option_value($_POST['storage_requirement'] ?? '', 50);
     $origin = trim($_POST['origin'] ?? '');
@@ -69,13 +78,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($phoneErr) $errors[] = $phoneErr;
     foreach ([
         option_value_error($business_type, business_types(), 'Business Type', true, $o['business_type'] ?? null, 'business_type'),
-        option_value_error($service_required, service_required_options(), 'Service Required', true, $o['service_required'] ?? null, 'service_required'),
+        option_value_error($service_required, service_required_options(), 'Service Requirement', true, $o['service_required'] ?? null, 'service_required'),
         option_value_error($temperature_requirement, temperature_options(), 'Temperature', true, $o['temperature_requirement'] ?? null, 'temperature_requirement'),
         option_value_error($vehicle_requirement, vehicle_requirements(), 'Vehicle Requirement', false, $o['vehicle_requirement'] ?? null, 'vehicle_requirement'),
         option_value_error($storage_requirement, storage_requirements(), 'Storage Requirement', false, $o['storage_requirement'] ?? null, 'storage_requirement'),
+        option_value_error($customer_type, customer_type_options(), 'Customer Type', false, $o['customer_type'] ?? null),
         option_value_error($billing_request, billing_request_options(), 'Billing Request', false, $o['billing_request'] ?? null),
+        option_value_error($pod_requirement, copy_requirement_options(), 'POD Requirement', false, $o['pod_requirement'] ?? null),
+        option_value_error($invoice_requirement, copy_requirement_options(), 'Invoice Requirement', false, $o['invoice_requirement'] ?? null),
     ] as $optErr) {
         if ($optErr) $errors[] = $optErr;
+    }
+    $transportErr = transportation_type_error($service_required, $transportation_type);
+    if ($transportErr) $errors[] = $transportErr;
+    $storageErr = storage_type_error($service_required, $storage_type);
+    if ($storageErr) $errors[] = $storageErr;
+    $serviceFileMeta = null;
+    if (!$errors) {
+        [$upOk, $upErr, $serviceFileMeta] = process_service_requirement_upload(
+            (string) $o['onboarding_id'],
+            [
+                'service_file_name' => $o['service_file_name'] ?? null,
+                'service_file_path' => $o['service_file_path'] ?? null,
+                'service_file_size' => $o['service_file_size'] ?? null,
+                'service_file_mime' => $o['service_file_mime'] ?? null,
+            ]
+        );
+        if (!$upOk) {
+            $errors[] = $upErr ?: 'Service file upload failed.';
+        }
+    }
+    if ($customer_type !== 'Other') {
+        $customer_type_remark = '';
     }
     if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = 'Invalid email.';
     if ($credit_limit !== '' && !is_numeric($credit_limit)) $errors[] = 'Credit limit must be a number.';
@@ -86,7 +120,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($gstin === '') $errors[] = 'GSTIN is required before submit.';
         if ($registered_address === '') $errors[] = 'Registered Address is required before submit.';
+        if ($customer_type === '') $errors[] = 'Customer Type is required before submit.';
+        if ($customer_type === 'Other' && $customer_type_remark === '') {
+            $errors[] = 'Enter a remark for Customer Type Other before submit.';
+        }
         if ($billing_request === '') $errors[] = 'Billing Request is required before submit.';
+        if ($pod_requirement === '') $errors[] = 'POD Requirement is required before submit.';
+        if ($invoice_requirement === '') $errors[] = 'Invoice Requirement is required before submit.';
         if ($pan === '') $errors[] = 'PAN is required before submit.';
         // Every document must be Received (with file) or Not Applicable
         foreach (onboarding_doc_submit_errors($id) as $docErr) {
@@ -101,10 +141,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $upd = db()->prepare(
                 "UPDATE onboarding SET
                     customer_name=?, brand_name=?, business_type=?, contact_person=?, mobile=?, email=?,
-                    registered_address=?, billing_request=?, billing_remark=?, billing_address=?, gstin=?, pan=?,
-                    service_required=?, temperature_requirement=?, vehicle_requirement=?, storage_requirement=?,
+                    registered_address=?, customer_type=?, customer_type_remark=?, billing_request=?, pod_requirement=?, invoice_requirement=?, billing_remark=?, billing_address=?, gstin=?, pan=?,
+                    service_required=?, transportation_type=?, storage_type=?, temperature_requirement=?, vehicle_requirement=?, storage_requirement=?,
                     origin=?, destination=?, estimated_monthly_volume=?, business_start_date=?,
-                    commercial_reference=?, payment_terms=?, credit_limit=?, overall_status=?, updated_by=?
+                    commercial_reference=?, payment_terms=?, credit_limit=?,
+                    service_file_name=?, service_file_path=?, service_file_size=?, service_file_mime=?,
+                    overall_status=?, updated_by=?
                  WHERE id=?"
             );
             $upd->execute([
@@ -115,12 +157,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $mobile,
                 $email !== '' ? $email : null,
                 $registered_address !== '' ? $registered_address : null,
+                $customer_type !== '' ? $customer_type : null,
+                $customer_type_remark !== '' ? $customer_type_remark : null,
                 $billing_request !== '' ? $billing_request : null,
+                $pod_requirement !== '' ? $pod_requirement : null,
+                $invoice_requirement !== '' ? $invoice_requirement : null,
                 $billing_remark !== '' ? $billing_remark : null,
                 $billing_address !== '' ? $billing_address : null,
                 $gstin !== '' ? $gstin : null,
                 $pan !== '' ? $pan : null,
                 $service_required,
+                $transportation_type,
+                $storage_type,
                 $temperature_requirement,
                 $vehicle_requirement !== '' ? $vehicle_requirement : null,
                 $storage_requirement !== '' ? $storage_requirement : null,
@@ -131,6 +179,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $commercial_reference !== '' ? $commercial_reference : null,
                 $payment_terms !== '' ? $payment_terms : null,
                 $credit_limit !== '' ? $credit_limit : null,
+                $serviceFileMeta['name'] ?? null,
+                $serviceFileMeta['path'] ?? null,
+                $serviceFileMeta['size'] ?? null,
+                $serviceFileMeta['mime'] ?? null,
                 $overall_status,
                 $user['id'],
                 $id,
@@ -169,13 +221,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $o = array_merge($o, $_POST);
 }
 
-$pageTitle = 'Edit ' . $o['onboarding_id'];
+$docStmt = db()->prepare('SELECT * FROM onboarding_documents WHERE onboarding_pk = ? ORDER BY id');
+$docStmt->execute([$id]);
+$documents = $docStmt->fetchAll();
+
+$pageTitle = "Let's Onboard – " . $o['onboarding_id'];
 require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="card">
-    <h2>Complete Onboarding Details</h2>
-    <p class="step-note"><strong>Step 3 – Onboarding:</strong> Fill GST, PAN, addresses and other details. On the View page, every document must be <strong>Received</strong> (file uploaded) or <strong>Not Applicable</strong> before <em>Submit for Admin Approval</em>.</p>
+    <h2>Let's Onboard</h2>
+    <p class="step-note"><strong>Step 3 – Let's Onboard:</strong> Fill GST, PAN, addresses and other details. Upload documents in the <em>Documents</em> section below. Every document must be <strong>Received</strong> (file uploaded) or <strong>Not Applicable</strong> before <em>Submit for Admin Approval</em>.</p>
     <p>
         ID <strong><?= e($o['onboarding_id']) ?></strong> |
         Prospect <a href="<?= e(base_url('modules/prospects/view.php?id=' . $o['prospect_pk'])) ?>"><?= e($o['prospect_id']) ?></a>
@@ -189,7 +245,7 @@ require_once __DIR__ . '/../../includes/header.php';
         </div>
     <?php endif; ?>
 
-    <form method="post" action="">
+    <form method="post" action="" enctype="multipart/form-data">
         <h3>Customer Information</h3>
         <div class="form-grid">
             <div class="form-group">
@@ -224,9 +280,40 @@ require_once __DIR__ . '/../../includes/header.php';
                 <textarea name="registered_address"><?= e($o['registered_address'] ?? '') ?></textarea>
             </div>
             <div class="form-group">
+                <label>Customer Type</label>
+                <?php
+                $customerTypeVal = (string) ($o['customer_type'] ?? '');
+                render_select_with_add('customer_type', customer_type_options(), $customerTypeVal, [
+                    'allow_add' => false,
+                    'field_key' => '_customer_type',
+                    'id' => 'customer_type',
+                ]);
+                ?>
+            </div>
+            <div class="form-group js-customer-type-remark" <?= $customerTypeVal === 'Other' ? '' : 'hidden' ?>>
+                <label>Customer Type Remark</label>
+                <input type="text" name="customer_type_remark" maxlength="250"
+                       value="<?= e($o['customer_type_remark'] ?? '') ?>"
+                       placeholder="Type customer type remark">
+            </div>
+            <div class="form-group">
                 <label>Billing Request <span class="required">*</span></label>
                 <?php render_select_with_add('billing_request', billing_request_options(), $o['billing_request'] ?? '', [
                     'allow_add' => false,
+                ]); ?>
+            </div>
+            <div class="form-group">
+                <label>POD Requirement</label>
+                <?php render_select_with_add('pod_requirement', copy_requirement_options(), $o['pod_requirement'] ?? '', [
+                    'allow_add' => false,
+                    'field_key' => '_pod_requirement',
+                ]); ?>
+            </div>
+            <div class="form-group">
+                <label>Invoice Requirement</label>
+                <?php render_select_with_add('invoice_requirement', copy_requirement_options(), $o['invoice_requirement'] ?? '', [
+                    'allow_add' => false,
+                    'field_key' => '_invoice_requirement',
                 ]); ?>
             </div>
             <div class="form-group">
@@ -250,14 +337,34 @@ require_once __DIR__ . '/../../includes/header.php';
         <h3>Business / Service</h3>
         <div class="form-grid">
             <div class="form-group">
-                <label>Service Required <span class="required">*</span></label>
+                <label>Service Requirement <span class="required">*</span></label>
                 <?php render_select_with_add('service_required', service_required_options(), $o['service_required'], [
                     'required' => true,
                     'help' => 'Main service needed',
                 ]); ?>
             </div>
-            <div class="form-group">
-                <label>Temperature <span class="required">*</span></label>
+            <?php
+            $existingServiceFile = [
+                'service_file_name' => $o['service_file_name'] ?? null,
+                'service_file_path' => $o['service_file_path'] ?? null,
+            ];
+            render_transportation_type_box(
+                (string) ($o['service_required'] ?? ''),
+                $_POST['transportation_type'] ?? ($o['transportation_type'] ?? null),
+                $existingServiceFile
+            );
+            render_storage_type_box(
+                (string) ($o['service_required'] ?? ''),
+                $_POST['storage_type'] ?? ($o['storage_type'] ?? null),
+                $existingServiceFile
+            );
+            render_service_requirement_upload_box(
+                (string) ($o['service_required'] ?? ''),
+                $existingServiceFile
+            );
+            ?>
+            <div class="form-group js-temp-next-row">
+                <label>Temperature Requirement <span class="required">*</span></label>
                 <?php render_select_with_add('temperature_requirement', temperature_options(), $o['temperature_requirement'], [
                     'required' => true,
                     'help' => 'Cold-chain temperature',
@@ -327,6 +434,55 @@ require_once __DIR__ . '/../../includes/header.php';
             <a class="btn btn-secondary" href="<?= e(base_url('modules/onboarding/view.php?id=' . $id)) ?>">Cancel</a>
         </div>
     </form>
+</div>
+
+<div class="card">
+    <h2>Documents</h2>
+    <p class="step-note">Upload or update GST, PAN, and Agreement here (PDF/JPG, max 5 MB). Set each to <strong>Received</strong> or <strong>Not Applicable</strong> before submit.</p>
+    <?php if (!$documents): ?>
+        <div class="empty">No document rows yet.</div>
+    <?php else: ?>
+        <table class="data">
+            <thead>
+            <tr>
+                <th>Document</th>
+                <th>Status</th>
+                <th>File</th>
+                <th>Uploaded</th>
+                <th>Action</th>
+            </tr>
+            </thead>
+            <tbody>
+            <?php foreach ($documents as $d): ?>
+                <tr>
+                    <td><?= e($d['doc_type']) ?></td>
+                    <td><span class="badge"><?= e($d['status']) ?></span></td>
+                    <td>
+                        <?php if (!empty($d['file_path'])): ?>
+                            <?= e($d['file_name']) ?>
+                        <?php else: ?>
+                            -
+                        <?php endif; ?>
+                    </td>
+                    <td><?= e($d['uploaded_by_name'] ?? '-') ?><?= !empty($d['updated_at']) ? ' / ' . e($d['updated_at']) : '' ?></td>
+                    <td>
+                        <?php if (!empty($d['file_path'])): ?>
+                            <a href="<?= e(base_url('modules/onboarding/download.php?id=' . $d['id'])) ?>" target="_blank" rel="noopener">View</a>
+                            ·
+                            <a href="<?= e(base_url('modules/onboarding/download.php?id=' . $d['id'] . '&mode=download')) ?>">Download</a>
+                            ·
+                        <?php endif; ?>
+                        <a href="<?= e(base_url('modules/onboarding/upload.php?id=' . $d['id'])) ?>">Upload / Update</a>
+                        <?php if (can('onboarding.delete_docs') && !empty($d['file_path']) && $o['overall_status'] !== 'Approved'): ?>
+                            ·
+                            <a class="link-danger" href="<?= e(base_url('modules/onboarding/delete_doc.php?id=' . $d['id'])) ?>">Clear</a>
+                        <?php endif; ?>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    <?php endif; ?>
 </div>
 
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>

@@ -2,13 +2,16 @@
 /**
  * Edit prospect
  *
- * Update lead details, stage, and status. Stage changes go into history.
+ * Update lead details and status. Status changes go into history.
  */
 $pageTitle = 'Edit Prospect';
 $currentPage = 'prospects';
 require_once __DIR__ . '/../../includes/functions.php';
 require_perm('prospects.edit');
-ensure_prospect_vehicles_schema();
+ensure_prospect_location_schema();
+ensure_prospect_status_schema();
+ensure_transportation_type_schema();
+ensure_service_requirement_file_schema();
 
 $id = (int) ($_GET['id'] ?? 0);
 $stmt = db()->prepare('SELECT * FROM prospects WHERE id = ?');
@@ -27,41 +30,68 @@ $errors = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $company_name = trim($_POST['company_name'] ?? '');
     $contact_person = trim($_POST['contact_person'] ?? '');
-    $designation = trim($_POST['designation'] ?? '');
+    $designation = sanitize_option_value($_POST['designation'] ?? '');
     $mobile = phone_digits($_POST['mobile'] ?? '');
     $email = trim($_POST['email'] ?? '');
     $business_type = sanitize_option_value($_POST['business_type'] ?? '');
-    $industry = trim($_POST['industry'] ?? '');
+    $industry = sanitize_option_value($_POST['industry'] ?? '');
+    $region = sanitize_option_value($_POST['region'] ?? '');
+    $pincode = trim($_POST['pincode'] ?? '');
     $city = trim($_POST['city'] ?? '');
     $service_required = sanitize_option_value($_POST['service_required'] ?? '');
-    $temperature_requirement = sanitize_option_value($_POST['temperature_requirement'] ?? '', 50);
-    $vehicleRows = prospect_vehicle_rows_from_post();
+    $transportation_type = parse_transportation_type_post($service_required);
+    $storage_type = parse_storage_type_post($service_required);
+    $temperature_requirement = sanitize_option_value($_POST['temperature_requirement'] ?? '', 120);
     $requirement_details = trim($_POST['requirement_details'] ?? '');
     $estimated_monthly_business = trim($_POST['estimated_monthly_business'] ?? '');
     $lead_source = sanitize_option_value($_POST['lead_source'] ?? '');
-    $pipeline_stage = $_POST['pipeline_stage'] ?? '';
-    $next_followup_date = trim($_POST['next_followup_date'] ?? '');
+    $next_progression_date = trim($_POST['next_progression_date'] ?? '');
     $remarks = trim($_POST['remarks'] ?? '');
-    $status = $_POST['status'] ?? 'Active';
+    $status = sanitize_option_value($_POST['status'] ?? ($p['status'] ?? 'Open'), 50);
+    $statusChoices = can('prospects.delete')
+        ? array_merge(prospect_statuses(), ['Inactive'])
+        : prospect_statuses();
 
     if ($company_name === '') $errors[] = 'Company Name is required.';
     if ($contact_person === '') $errors[] = 'Contact Person is required.';
     $phoneErr = phone_error($mobile, true);
     if ($phoneErr) $errors[] = $phoneErr;
     foreach ([
+        option_value_error($designation, designation_options(), 'Designation', false, $p['designation'] ?? null, 'designation'),
         option_value_error($business_type, business_types(), 'Business Type', true, $p['business_type'] ?? null, 'business_type'),
-        option_value_error($service_required, service_required_options(), 'Service Required', true, $p['service_required'] ?? null, 'service_required'),
+        option_value_error($industry, industry_options(), 'Industry', false, $p['industry'] ?? null, 'industry'),
+        option_value_error($region, region_options(), 'Region', false, $p['region'] ?? null, 'region'),
+        option_value_error($service_required, service_required_options(), 'Service Requirement', true, $p['service_required'] ?? null, 'service_required'),
         option_value_error($temperature_requirement, temperature_options(), 'Temperature Requirement', true, $p['temperature_requirement'] ?? null, 'temperature_requirement'),
         option_value_error($lead_source, lead_source_options(), 'Lead Source', true, $p['lead_source'] ?? null, 'lead_source'),
     ] as $optErr) {
         if ($optErr) $errors[] = $optErr;
     }
-    if (!in_array($pipeline_stage, pipeline_stages(), true)) $errors[] = 'Invalid pipeline stage.';
-    if (!in_array($status, ['Active', 'Inactive'], true)) $errors[] = 'Invalid status.';
-    foreach (prospect_vehicle_row_errors($vehicleRows) as $vehicleErr) {
-        $errors[] = $vehicleErr;
+    $transportErr = transportation_type_error($service_required, $transportation_type);
+    if ($transportErr) $errors[] = $transportErr;
+    $storageErr = storage_type_error($service_required, $storage_type);
+    if ($storageErr) $errors[] = $storageErr;
+    $serviceFileMeta = null;
+    if (!$errors) {
+        [$upOk, $upErr, $serviceFileMeta] = process_service_requirement_upload(
+            (string) $p['prospect_id'],
+            [
+                'service_file_name' => $p['service_file_name'] ?? null,
+                'service_file_path' => $p['service_file_path'] ?? null,
+                'service_file_size' => $p['service_file_size'] ?? null,
+                'service_file_mime' => $p['service_file_mime'] ?? null,
+            ]
+        );
+        if (!$upOk) {
+            $errors[] = $upErr ?: 'Service file upload failed.';
+        }
+    }
+    if (!in_array($status, $statusChoices, true) && !in_array($status, allowed_prospect_statuses(), true)) {
+        $errors[] = 'Invalid status.';
     }
     if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = 'Email ID is invalid.';
+    $pinErr = pincode_error($pincode, false);
+    if ($pinErr) $errors[] = $pinErr;
     if ($estimated_monthly_business !== '' && !is_numeric($estimated_monthly_business)) {
         $errors[] = 'Estimated Monthly Business must be a number.';
     }
@@ -71,14 +101,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo = db();
             $pdo->beginTransaction();
 
-            $oldStage = $p['pipeline_stage'];
+            $oldStatus = normalize_prospect_status((string) $p['status']);
+            $pipelineSync = $status === 'Inactive'
+                ? normalize_prospect_status((string) ($p['pipeline_stage'] ?? $oldStatus))
+                : normalize_prospect_status($status);
 
             $upd = $pdo->prepare(
                 "UPDATE prospects SET
                     company_name = ?, contact_person = ?, designation = ?, mobile = ?, email = ?,
-                    business_type = ?, industry = ?, city = ?, service_required = ?,
-                    temperature_requirement = ?, requirement_details = ?, estimated_monthly_business = ?,
-                    lead_source = ?, pipeline_stage = ?, next_followup_date = ?, remarks = ?,
+                    business_type = ?, industry = ?, region = ?, pincode = ?, city = ?, service_required = ?,
+                    transportation_type = ?, storage_type = ?, temperature_requirement = ?, requirement_details = ?, estimated_monthly_business = ?,
+                    lead_source = ?, pipeline_stage = ?, next_progression_date = ?, remarks = ?,
+                    service_file_name = ?, service_file_path = ?, service_file_size = ?, service_file_mime = ?,
                     status = ?, updated_by = ?
                  WHERE id = ?"
             );
@@ -91,21 +125,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $email !== '' ? $email : null,
                 $business_type,
                 $industry !== '' ? $industry : null,
+                $region !== '' ? $region : null,
+                $pincode !== '' ? $pincode : null,
                 $city !== '' ? $city : null,
                 $service_required,
+                $transportation_type,
+                $storage_type,
                 $temperature_requirement,
                 $requirement_details !== '' ? $requirement_details : null,
                 $estimated_monthly_business !== '' ? $estimated_monthly_business : null,
                 $lead_source,
-                $pipeline_stage,
-                $next_followup_date !== '' ? $next_followup_date : null,
+                $pipelineSync,
+                $next_progression_date !== '' ? $next_progression_date : null,
                 $remarks !== '' ? $remarks : null,
+                $serviceFileMeta['name'] ?? null,
+                $serviceFileMeta['path'] ?? null,
+                $serviceFileMeta['size'] ?? null,
+                $serviceFileMeta['mime'] ?? null,
                 $status,
                 $user['id'],
                 $id,
             ]);
 
-            if ($oldStage !== $pipeline_stage) {
+            if ($oldStatus !== $status) {
                 $hist = $pdo->prepare(
                     "INSERT INTO prospect_stage_history
                      (prospect_pk, from_stage, to_stage, remarks, updated_by, updated_by_name)
@@ -113,16 +155,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 );
                 $hist->execute([
                     $id,
-                    $oldStage,
-                    $pipeline_stage,
-                    $remarks !== '' ? $remarks : 'Stage updated from edit form',
+                    $oldStatus,
+                    $status,
+                    $remarks !== '' ? $remarks : 'Status updated from edit form',
                     $user['id'],
                     $user['name'],
                 ]);
             }
 
-            save_prospect_vehicles($pdo, $id, $vehicleRows, (int) $user['id'], (string) $user['name']);
-            write_audit('prospects', $p['prospect_id'], 'UPDATE', $oldStage, $pipeline_stage);
+            write_audit('prospects', $p['prospect_id'], 'UPDATE', $oldStatus, $status);
 
             $pdo->commit();
             flash('success', 'Prospect updated: ' . $p['prospect_id'], 'edit');
@@ -145,7 +186,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
 <div class="card">
     <h2>Edit Prospect</h2>
-    <p class="step-note"><strong>Edit Lead:</strong> Update company and contact details. Prospect ID <strong><?= e($p['prospect_id']) ?></strong> cannot be changed. Prefer <em>Change Stage</em> for pipeline updates (saves remarks in history).</p>
+    <p class="step-note"><strong>Edit Lead:</strong> Update company and contact details. Prospect ID <strong><?= e($p['prospect_id']) ?></strong> cannot be changed. Prefer <em>Change Status</em> for Open / Completed / Hold / Lost (saves remarks in history).</p>
 
     <?php if ($errors): ?>
         <div class="alert alert-error">
@@ -155,7 +196,7 @@ require_once __DIR__ . '/../../includes/header.php';
         </div>
     <?php endif; ?>
 
-    <form method="post" action="">
+    <form method="post" action="" enctype="multipart/form-data">
         <div class="form-grid">
             <div class="form-group">
                 <!-- Set at create time from the creator's profile; not editable here -->
@@ -173,7 +214,9 @@ require_once __DIR__ . '/../../includes/header.php';
 
             <div class="form-group">
                 <label>Designation</label>
-                <input type="text" name="designation" value="<?= e($p['designation'] ?? '') ?>">
+                <?php render_select_with_add('designation', designation_options(), $p['designation'] ?? '', [
+                    'help' => 'Options are managed in Masters ? Dropdowns',
+                ]); ?>
             </div>
             <div class="form-group">
                 <label>Phone number <span class="required">*</span></label>
@@ -188,15 +231,28 @@ require_once __DIR__ . '/../../includes/header.php';
                 <label>Business Type <span class="required">*</span></label>
                 <?php render_select_with_add('business_type', business_types(), $p['business_type'], [
                     'required' => true,
-                    'help' => 'Options are managed in Masters → Dropdowns',
+                    'help' => 'Options are managed in Masters ? Dropdowns',
                 ]); ?>
             </div>
 
             <div class="form-group">
                 <label>Industry</label>
-                <?php render_input_with_help('industry', [
-                    'value' => $p['industry'] ?? '',
-                    'help' => 'Industry segment, e.g. Dairy, Pharma',
+                <?php render_select_with_add('industry', industry_options(), $p['industry'] ?? '', [
+                    'help' => 'Options are managed in Masters ? Dropdowns',
+                ]); ?>
+            </div>
+            <div class="form-group">
+                <label>Region</label>
+                <?php render_select_with_add('region', region_options(), $p['region'] ?? '', [
+                    'help' => 'Options are managed in Masters ? Dropdowns',
+                ]); ?>
+            </div>
+            <div class="form-group">
+                <label>Pincode</label>
+                <?php render_input_with_help('pincode', [
+                    'value' => $p['pincode'] ?? '',
+                    'help' => '6-digit PIN code',
+                    'placeholder' => 'e.g. 411001',
                 ]); ?>
             </div>
             <div class="form-group">
@@ -208,32 +264,44 @@ require_once __DIR__ . '/../../includes/header.php';
             </div>
 
             <div class="form-group">
-                <label>Service Required <span class="required">*</span></label>
+                <label>Service Requirement <span class="required">*</span></label>
                 <?php render_select_with_add('service_required', service_required_options(), $p['service_required'], [
                     'required' => true,
                     'help' => 'Main service needed',
                 ]); ?>
             </div>
-            <div class="form-group">
+            <?php
+            $existingServiceFile = [
+                'service_file_name' => $p['service_file_name'] ?? null,
+                'service_file_path' => $p['service_file_path'] ?? null,
+            ];
+            render_transportation_type_box(
+                (string) ($p['service_required'] ?? ''),
+                $_POST['transportation_type'] ?? ($p['transportation_type'] ?? null),
+                $existingServiceFile,
+                (int) $p['id']
+            );
+            render_storage_type_box(
+                (string) ($p['service_required'] ?? ''),
+                $_POST['storage_type'] ?? ($p['storage_type'] ?? null),
+                $existingServiceFile,
+                (int) $p['id']
+            );
+            render_service_requirement_upload_box(
+                (string) ($p['service_required'] ?? ''),
+                $existingServiceFile
+            );
+            ?>
+            <div class="form-group js-temp-next-row">
                 <label>Temperature Requirement <span class="required">*</span></label>
                 <?php render_select_with_add('temperature_requirement', temperature_options(), $p['temperature_requirement'], [
                     'required' => true,
                     'help' => 'Cold-chain temperature band',
                 ]); ?>
             </div>
-        </div>
 
-        <h3 class="form-section">Vehicle</h3>
-        <?php
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            $vehicleRows = load_prospect_vehicles($id);
-        }
-        render_prospect_vehicle_editor($vehicleRows);
-        ?>
-
-        <div class="form-grid">
             <div class="form-group">
-                <label>Estimated Monthly Business (₹)</label>
+                <label>Estimated Monthly Business (?)</label>
                 <?php render_input_with_help('estimated_monthly_business', [
                     'type' => 'number',
                     'step' => '0.01',
@@ -250,34 +318,27 @@ require_once __DIR__ . '/../../includes/header.php';
             </div>
 
             <div class="form-group">
-                <label>Pipeline Stage</label>
-                <?php render_select_with_add('pipeline_stage', pipeline_stages(), $p['pipeline_stage'], [
-                    'allow_add' => false,
-                    'empty' => false,
-                    'help' => 'Sales pipeline stage (system list only)',
-                ]); ?>
-            </div>
-            <div class="form-group">
-                <label>Next Follow-up Date</label>
-                <?php render_input_with_help('next_followup_date', [
+                <label>Next Progression Date</label>
+                <?php render_input_with_help('next_progression_date', [
                     'type' => 'date',
-                    'value' => $p['next_followup_date'] ?? '',
+                    'value' => $p['next_progression_date'] ?? '',
                     'help' => 'When sales should call or meet next',
                 ]); ?>
             </div>
 
             <div class="form-group">
-                <label>Record Status</label>
-                <?php if (can('prospects.delete')): ?>
-                    <?php render_select_with_add('status', ['Active', 'Inactive'], $p['status'], [
-                        'allow_add' => false,
-                        'empty' => '',
-                        'help' => 'Inactive keeps history (needs Inactive permission)',
-                    ]); ?>
-                <?php else: ?>
-                    <input type="hidden" name="status" value="<?= e($p['status']) ?>">
-                    <input type="text" value="<?= e($p['status']) ?>" readonly title="Only users with Inactive permission can change this">
-                <?php endif; ?>
+                <label>Status</label>
+                <?php
+                $editStatusOptions = can('prospects.delete')
+                    ? array_merge(prospect_statuses(), ['Inactive'])
+                    : prospect_statuses();
+                render_select_with_add('status', $editStatusOptions, $p['status'], [
+                    'allow_add' => false,
+                    'empty' => false,
+                    'field_key' => '_prospect_status',
+                    'help' => 'Open, Completed, Hold, or Lost' . (can('prospects.delete') ? ' (Inactive = soft delete)' : ''),
+                ]);
+                ?>
             </div>
 
             <div class="form-group full">

@@ -9,7 +9,10 @@ $pageTitle = 'Create Prospect';
 $currentPage = 'prospect_create';
 require_once __DIR__ . '/../../includes/functions.php';
 require_perm('prospects.create');
-ensure_prospect_vehicles_schema();
+ensure_prospect_location_schema();
+ensure_prospect_status_schema();
+ensure_transportation_type_schema();
+ensure_service_requirement_file_schema();
 
 $user = current_user();
 $errors = [];
@@ -18,19 +21,22 @@ $errors = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $company_name = trim($_POST['company_name'] ?? '');
     $contact_person = trim($_POST['contact_person'] ?? '');
-    $designation = trim($_POST['designation'] ?? '');
+    $designation = sanitize_option_value($_POST['designation'] ?? '');
     $mobile = phone_digits($_POST['mobile'] ?? '');
     $email = trim($_POST['email'] ?? '');
     $business_type = sanitize_option_value($_POST['business_type'] ?? '');
-    $industry = trim($_POST['industry'] ?? '');
+    $industry = sanitize_option_value($_POST['industry'] ?? '');
+    $region = sanitize_option_value($_POST['region'] ?? '');
+    $pincode = trim($_POST['pincode'] ?? '');
     $city = trim($_POST['city'] ?? '');
     $service_required = sanitize_option_value($_POST['service_required'] ?? '');
-    $temperature_requirement = sanitize_option_value($_POST['temperature_requirement'] ?? '', 50);
-    $vehicleRows = prospect_vehicle_rows_from_post();
+    $transportation_type = parse_transportation_type_post($service_required);
+    $storage_type = parse_storage_type_post($service_required);
+    $temperature_requirement = sanitize_option_value($_POST['temperature_requirement'] ?? '', 120);
     $requirement_details = trim($_POST['requirement_details'] ?? '');
     $estimated_monthly_business = trim($_POST['estimated_monthly_business'] ?? '');
     $lead_source = sanitize_option_value($_POST['lead_source'] ?? '');
-    $next_followup_date = trim($_POST['next_followup_date'] ?? '');
+    $next_progression_date = trim($_POST['next_progression_date'] ?? '');
     $remarks = trim($_POST['remarks'] ?? '');
 
     if ($company_name === '') $errors[] = 'Company Name is required.';
@@ -38,17 +44,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $phoneErr = phone_error($mobile, true);
     if ($phoneErr) $errors[] = $phoneErr;
     foreach ([
+        option_value_error($designation, designation_options(), 'Designation', false, null, 'designation'),
         option_value_error($business_type, business_types(), 'Business Type', true, null, 'business_type'),
-        option_value_error($service_required, service_required_options(), 'Service Required', true, null, 'service_required'),
+        option_value_error($industry, industry_options(), 'Industry', false, null, 'industry'),
+        option_value_error($region, region_options(), 'Region', false, null, 'region'),
+        option_value_error($service_required, service_required_options(), 'Service Requirement', true, null, 'service_required'),
         option_value_error($temperature_requirement, temperature_options(), 'Temperature Requirement', true, null, 'temperature_requirement'),
         option_value_error($lead_source, lead_source_options(), 'Lead Source', true, null, 'lead_source'),
     ] as $optErr) {
         if ($optErr) $errors[] = $optErr;
     }
-    foreach (prospect_vehicle_row_errors($vehicleRows) as $vehicleErr) {
-        $errors[] = $vehicleErr;
+    $transportErr = transportation_type_error($service_required, $transportation_type);
+    if ($transportErr) $errors[] = $transportErr;
+    $storageErr = storage_type_error($service_required, $storage_type);
+    if ($storageErr) $errors[] = $storageErr;
+    if (isset($_FILES['service_requirement_file'])
+        && ($_FILES['service_requirement_file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE
+    ) {
+        $f = $_FILES['service_requirement_file'];
+        if (($f['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK) {
+            $errors[] = 'Service file upload failed.';
+        } elseif (($f['size'] ?? 0) > 10 * 1024 * 1024) {
+            $errors[] = 'Service file too large. Max 10 MB.';
+        } else {
+            $ext = strtolower(pathinfo((string) ($f['name'] ?? ''), PATHINFO_EXTENSION));
+            if (!in_array($ext, ['csv', 'xls', 'xlsx'], true)) {
+                $errors[] = 'Upload Excel (.xlsx / .xls) or CSV only.';
+            }
+        }
     }
     if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = 'Email ID is invalid.';
+    $pinErr = pincode_error($pincode, false);
+    if ($pinErr) $errors[] = $pinErr;
     if ($estimated_monthly_business !== '' && !is_numeric($estimated_monthly_business)) {
         $errors[] = 'Estimated Monthly Business must be a number.';
     }
@@ -57,7 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$errors) {
         $dup = db()->prepare(
             "SELECT prospect_id FROM prospects
-             WHERE status = 'Active' AND company_name = ? AND mobile = ?
+             WHERE status <> 'Inactive' AND company_name = ? AND mobile = ?
              LIMIT 1"
         );
         $dup->execute([$company_name, $mobile]);
@@ -79,16 +106,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = $pdo->prepare(
                 "INSERT INTO prospects (
                     prospect_id, lead_creation_date, company_name, contact_person, designation,
-                    mobile, email, business_type, industry, city, service_required,
-                    temperature_requirement, requirement_details, estimated_monthly_business,
+                    mobile, email, business_type, industry, region, pincode, city, service_required,
+                    transportation_type, storage_type, temperature_requirement, requirement_details, estimated_monthly_business,
                     lead_source, salesperson_id, salesperson_name, pipeline_stage,
-                    next_followup_date, remarks, status, created_by
+                    next_progression_date, remarks, status, created_by
                 ) VALUES (
                     ?, ?, ?, ?, ?,
-                    ?, ?, ?, ?, ?, ?,
-                    ?, ?, ?,
-                    ?, ?, ?, 'New Prospect',
-                    ?, ?, 'Active', ?
+                    ?, ?, ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?,
+                    ?, ?, ?, 'Open',
+                    ?, ?, 'Open', ?
                 )"
             );
 
@@ -102,27 +129,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $email !== '' ? $email : null,
                 $business_type,
                 $industry !== '' ? $industry : null,
+                $region !== '' ? $region : null,
+                $pincode !== '' ? $pincode : null,
                 $city !== '' ? $city : null,
                 $service_required,
+                $transportation_type,
+                $storage_type,
                 $temperature_requirement,
                 $requirement_details !== '' ? $requirement_details : null,
                 $estimated_monthly_business !== '' ? $estimated_monthly_business : null,
                 $lead_source,
                 $user['id'],
                 $user['name'],
-                $next_followup_date !== '' ? $next_followup_date : null,
+                $next_progression_date !== '' ? $next_progression_date : null,
                 $remarks !== '' ? $remarks : null,
                 $user['id'],
             ]);
 
             $pk = (int) $pdo->lastInsertId();
-            save_prospect_vehicles($pdo, $pk, $vehicleRows, (int) $user['id'], (string) $user['name']);
 
             $hist = $pdo->prepare(
                 "INSERT INTO prospect_stage_history (prospect_pk, from_stage, to_stage, remarks, updated_by, updated_by_name)
-                 VALUES (?, NULL, 'New Prospect', 'Prospect created', ?, ?)"
+                 VALUES (?, NULL, 'Open', 'Prospect created', ?, ?)"
             );
             $hist->execute([$pk, $user['id'], $user['name']]);
+
+            [$upOk, $upErr, $fileMeta] = process_service_requirement_upload($prospectCode);
+            if (!$upOk) {
+                throw new RuntimeException($upErr ?: 'Service file upload failed.');
+            }
+            if ($fileMeta) {
+                $pdo->prepare(
+                    'UPDATE prospects SET service_file_name = ?, service_file_path = ?, service_file_size = ?, service_file_mime = ? WHERE id = ?'
+                )->execute([
+                    $fileMeta['name'],
+                    $fileMeta['path'],
+                    $fileMeta['size'],
+                    $fileMeta['mime'],
+                    $pk,
+                ]);
+            }
 
             write_audit('prospects', $prospectCode, 'CREATE', null, $company_name);
 
@@ -143,7 +189,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
 <div class="card">
     <h2>New Sales Prospect</h2>
-    <p class="step-note"><strong>Step 1 – Create Lead:</strong> Add a new company/lead here. Prospect ID is generated automatically (REO-LEAD-xxxx). Update pipeline stage and follow-ups later from the prospect page.</p>
+    <p class="step-note"><strong>Step 1 – Create Lead:</strong> Add a new company/lead here. Prospect ID is generated automatically (REO-LEAD-xxxx). Update pipeline stage and lead progression later from the prospect page.</p>
 
     <?php if ($errors): ?>
         <div class="alert alert-error">
@@ -153,7 +199,7 @@ require_once __DIR__ . '/../../includes/header.php';
         </div>
     <?php endif; ?>
 
-    <form method="post" action="">
+    <form method="post" action="" enctype="multipart/form-data">
         <div class="form-grid">
             <div class="form-group">
                 <label>Lead Creation Date</label>
@@ -186,10 +232,8 @@ require_once __DIR__ . '/../../includes/header.php';
 
             <div class="form-group">
                 <label>Designation</label>
-                <?php render_input_with_help('designation', [
-                    'value' => $_POST['designation'] ?? '',
-                    'help' => 'Job title, e.g. Purchase Manager',
-                    'placeholder' => 'e.g. Manager',
+                <?php render_select_with_add('designation', designation_options(), $_POST['designation'] ?? '', [
+                    'help' => 'Options are managed in Masters → Dropdowns',
                 ]); ?>
             </div>
             <div class="form-group">
@@ -216,9 +260,22 @@ require_once __DIR__ . '/../../includes/header.php';
 
             <div class="form-group">
                 <label>Industry</label>
-                <?php render_input_with_help('industry', [
-                    'value' => $_POST['industry'] ?? '',
-                    'help' => 'Industry segment, e.g. Dairy, Pharma',
+                <?php render_select_with_add('industry', industry_options(), $_POST['industry'] ?? '', [
+                    'help' => 'Options are managed in Masters → Dropdowns',
+                ]); ?>
+            </div>
+            <div class="form-group">
+                <label>Region</label>
+                <?php render_select_with_add('region', region_options(), $_POST['region'] ?? '', [
+                    'help' => 'Options are managed in Masters → Dropdowns',
+                ]); ?>
+            </div>
+            <div class="form-group">
+                <label>Pincode</label>
+                <?php render_input_with_help('pincode', [
+                    'value' => $_POST['pincode'] ?? '',
+                    'help' => '6-digit PIN code',
+                    'placeholder' => 'e.g. 411001',
                 ]); ?>
             </div>
             <div class="form-group">
@@ -231,30 +288,31 @@ require_once __DIR__ . '/../../includes/header.php';
             </div>
 
             <div class="form-group">
-                <label>Service Required <span class="required">*</span></label>
+                <label>Service Requirement <span class="required">*</span></label>
                 <?php render_select_with_add('service_required', service_required_options(), $_POST['service_required'] ?? '', [
                     'required' => true,
                     'help' => 'Main service needed',
                 ]); ?>
             </div>
-            <div class="form-group">
+            <?php
+            render_transportation_type_box(
+                (string) ($_POST['service_required'] ?? ''),
+                $_POST['transportation_type'] ?? null
+            );
+            render_storage_type_box(
+                (string) ($_POST['service_required'] ?? ''),
+                $_POST['storage_type'] ?? null
+            );
+            render_service_requirement_upload_box((string) ($_POST['service_required'] ?? ''));
+            ?>
+            <div class="form-group js-temp-next-row">
                 <label>Temperature Requirement <span class="required">*</span></label>
                 <?php render_select_with_add('temperature_requirement', temperature_options(), $_POST['temperature_requirement'] ?? '', [
                     'required' => true,
                     'help' => 'Cold-chain temperature band',
                 ]); ?>
             </div>
-        </div>
 
-        <h3 class="form-section">Vehicle</h3>
-        <?php
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            $vehicleRows = [['vehicle_type' => '', 'vehicle_capacity' => '', 'vehicle_qty' => '']];
-        }
-        render_prospect_vehicle_editor($vehicleRows);
-        ?>
-
-        <div class="form-grid">
             <div class="form-group">
                 <label>Estimated Monthly Business (₹)</label>
                 <?php render_input_with_help('estimated_monthly_business', [
@@ -274,10 +332,10 @@ require_once __DIR__ . '/../../includes/header.php';
             </div>
 
             <div class="form-group">
-                <label>Next Follow-up Date</label>
-                <?php render_input_with_help('next_followup_date', [
+                <label>Next Progression Date</label>
+                <?php render_input_with_help('next_progression_date', [
                     'type' => 'date',
-                    'value' => $_POST['next_followup_date'] ?? '',
+                    'value' => $_POST['next_progression_date'] ?? '',
                     'help' => 'When sales should call or meet next',
                 ]); ?>
             </div>
@@ -287,7 +345,7 @@ require_once __DIR__ . '/../../includes/header.php';
                 <?php render_input_with_help('requirement_details', [
                     'type' => 'textarea',
                     'value' => $_POST['requirement_details'] ?? '',
-                    'help' => 'Lanes, volume, vehicle, SLA, or special needs',
+                    'help' => 'Lanes, volume, SLA, or special needs',
                     'rows' => 4,
                 ]); ?>
             </div>

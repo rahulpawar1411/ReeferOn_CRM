@@ -1,24 +1,24 @@
 <?php
 /**
- * Prospects list
+ * All Prospects list
  *
  * Sales leads with search, Filters drawer, Excel export, and Prev / Next pages.
  * Permission: prospects.view
  */
-$pageTitle = 'Prospects';
+$pageTitle = 'All Prospects';
 $currentPage = 'prospects';
 require_once __DIR__ . '/../../includes/functions.php';
 require_perm('prospects.view');
+ensure_prospect_status_schema();
 
 $q = trim($_GET['q'] ?? '');
 $status = trim($_GET['status'] ?? '');
-$stage = trim($_GET['stage'] ?? '');
 $business_type = trim($_GET['business_type'] ?? '');
 $city = trim($_GET['city'] ?? '');
 $date_from = trim($_GET['date_from'] ?? '');
 $date_to = trim($_GET['date_to'] ?? '');
 $export = isset($_GET['export']) && $_GET['export'] === '1';
-$statusOptions = ['Active', 'Inactive'];
+$statusOptions = array_merge(prospect_statuses(), ['Inactive']);
 
 // Build list filters from GET params
 $where = ' WHERE 1=1';
@@ -35,10 +35,6 @@ if ($q !== '') {
 if ($status !== '' && in_array($status, $statusOptions, true)) {
     $where .= ' AND status = ?';
     $params[] = $status;
-}
-if ($stage !== '') {
-    $where .= ' AND pipeline_stage = ?';
-    $params[] = $stage;
 }
 if ($business_type !== '') {
     $where .= ' AND business_type = ?';
@@ -73,7 +69,7 @@ if ($export) {
     if ($dateErr !== null) {
         flash('error', $dateErr);
         redirect(base_url('modules/prospects/index.php?' . http_build_query(array_filter([
-            'q' => $q, 'status' => $status, 'stage' => $stage, 'business_type' => $business_type,
+            'q' => $q, 'status' => $status, 'business_type' => $business_type,
             'city' => $city, 'date_from' => $date_from, 'date_to' => $date_to,
         ], static fn($v) => $v !== '' && $v !== null))));
     }
@@ -82,8 +78,8 @@ if ($export) {
     $exportRows = $stmt->fetchAll();
     $headers = [
         'Prospect ID', 'Lead Date', 'Company', 'Contact', 'Designation', 'Phone', 'Email',
-        'Business Type', 'Industry', 'City', 'Service', 'Temperature', 'Stage', 'Status',
-        'Salesperson', 'Next Follow-up', 'Created',
+        'Business Type', 'Industry', 'City', 'Service', 'Temperature', 'Status',
+        'Salesperson', 'Next Progression', 'Created',
     ];
     $out = [];
     foreach ($exportRows as $r) {
@@ -100,10 +96,9 @@ if ($export) {
             $r['city'] ?? '',
             $r['service_required'],
             $r['temperature_requirement'] ?? '',
-            $r['pipeline_stage'],
             $r['status'],
             $r['salesperson_name'] ?? '',
-            $r['next_followup_date'] ?? '',
+            $r['next_progression_date'] ?? '',
             $r['created_at'] ?? '',
         ];
     }
@@ -128,9 +123,8 @@ $renderProspectRows = static function (array $rows): string {
                     <td><?= e($row['mobile']) ?></td>
                     <td><?= e($row['city'] ?? '-') ?></td>
                     <td><?= e($row['service_required']) ?></td>
-                    <td><span class="badge"><?= e($row['pipeline_stage']) ?></span></td>
-                    <td><span class="badge"><?= e($row['status'] ?? 'Active') ?></span></td>
-                    <td><?= e($row['next_followup_date'] ?? '-') ?></td>
+                    <td><?= status_badge($row['status'] ?? 'Open') ?></td>
+                    <td><?= e($row['next_progression_date'] ?? '-') ?></td>
                     <td>
                         <a href="<?= e(base_url('modules/prospects/view.php?id=' . $row['id'])) ?>">View</a>
                         <?php if (can('prospects.edit')): ?>
@@ -155,13 +149,12 @@ require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="card">
-    <p class="step-note"><strong>Step 1 – Prospects list:</strong> All sales leads are listed here. Add a new lead with <em>+ New Prospect</em>. Open a lead to update stage or follow-ups. <?= (int) page_size_default() ?> rows per page.</p>
+    <p class="step-note"><strong>Step 1 – All Prospects:</strong> All sales leads are listed here. Add a new lead with <em>+ New Prospect</em>. Open a lead to update status or lead progression. <?= (int) page_size_default() ?> rows per page.</p>
     <?php
-    $filterActive = ($status !== '' || $stage !== '' || $business_type !== '' || $city !== '' || $date_from !== '' || $date_to !== '');
+    $filterActive = ($status !== '' || $business_type !== '' || $city !== '' || $date_from !== '' || $date_to !== '');
     $excelUrl = base_url('modules/prospects/index.php') . '?' . http_build_query(array_filter([
         'q' => $q,
         'status' => $status,
-        'stage' => $stage,
         'business_type' => $business_type,
         'city' => $city,
         'date_from' => $date_from,
@@ -195,19 +188,10 @@ require_once __DIR__ . '/../../includes/header.php';
             </select>
         </div>
         <div class="field">
-            <label>Stage</label>
-            <select name="stage">
-                <option value="">All</option>
-                <?php foreach (pipeline_stages() as $s): ?>
-                    <option value="<?= e($s) ?>" <?= $stage === $s ? 'selected' : '' ?>><?= e($s) ?></option>
-                <?php endforeach; ?>
-            </select>
-        </div>
-        <div class="field">
             <label>Business Type</label>
             <select name="business_type">
                 <option value="">All</option>
-                <?php foreach (['QSR','FMCG','Ice Cream','Retail','Other'] as $opt): ?>
+                <?php foreach (business_types() as $opt): ?>
                     <option value="<?= e($opt) ?>" <?= $business_type === $opt ? 'selected' : '' ?>><?= e($opt) ?></option>
                 <?php endforeach; ?>
             </select>
@@ -247,9 +231,8 @@ require_once __DIR__ . '/../../includes/header.php';
                 <th>Phone</th>
                 <th>City</th>
                 <th>Service</th>
-                <th>Stage</th>
                 <th>Status</th>
-                <th>Next Follow-up</th>
+                <th>Next Progression</th>
                 <th>Actions</th>
             </tr>
             </thead>

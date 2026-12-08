@@ -23,7 +23,7 @@ if (!$d) {
     redirect(base_url('modules/onboarding/index.php'));
 }
 
-$back = base_url('modules/onboarding/view.php?id=' . (int) $d['onboarding_pk']);
+$back = base_url('modules/onboarding/edit.php?id=' . (int) $d['onboarding_pk']);
 
 if (empty($d['file_path'])) {
     flash('error', 'No file to clear.');

@@ -14,75 +14,73 @@ function report_dataset(string $type): array
         case 'prospects':
             $rows = $pdo->query(
                 "SELECT prospect_id, company_name, contact_person, mobile, city, business_type,
-                        service_required, pipeline_stage, salesperson_name, status, lead_creation_date
+                        service_required, salesperson_name, status, lead_creation_date
                  FROM prospects ORDER BY id DESC"
             )->fetchAll(PDO::FETCH_NUM);
             return [
-                ['Prospect ID', 'Company', 'Contact', 'Mobile', 'City', 'Business Type', 'Service', 'Stage', 'Salesperson', 'Status', 'Created'],
+                ['Prospect ID', 'Company', 'Contact', 'Mobile', 'City', 'Business Type', 'Service', 'Salesperson', 'Status', 'Created'],
                 $rows,
                 'Prospect Report',
             ];
 
         case 'pipeline':
             $rows = $pdo->query(
-                "SELECT pipeline_stage, COUNT(*) AS cnt
-                 FROM prospects WHERE status = 'Active'
-                 GROUP BY pipeline_stage ORDER BY cnt DESC"
+                "SELECT status, COUNT(*) AS cnt
+                 FROM prospects WHERE status <> 'Inactive'
+                 GROUP BY status ORDER BY cnt DESC"
             )->fetchAll(PDO::FETCH_NUM);
-            return [['Pipeline Stage', 'Count'], $rows, 'Sales Pipeline Report'];
+            return [['Status', 'Count'], $rows, 'Prospect Status Report'];
 
         case 'salesperson':
             $rows = $pdo->query(
                 "SELECT salesperson_name,
                         COUNT(*) AS total,
-                        SUM(pipeline_stage = 'Customer Activated') AS converted,
-                        SUM(pipeline_stage = 'Lost') AS lost,
-                        SUM(pipeline_stage = 'Commercial Approved') AS commercial_approved
+                        SUM(status = 'Completed') AS converted,
+                        SUM(status = 'Lost') AS lost,
+                        SUM(status = 'Open') AS open_count
                  FROM prospects
+                 WHERE status <> 'Inactive'
                  GROUP BY salesperson_name
                  ORDER BY total DESC"
             )->fetchAll(PDO::FETCH_NUM);
             return [
-                ['Salesperson', 'Total Prospects', 'Converted', 'Lost', 'Commercial Approved'],
+                ['Salesperson', 'Total Prospects', 'Completed', 'Lost', 'Open'],
                 $rows,
                 'Salesperson Performance Report',
             ];
 
-        case 'followups':
+        case 'lead_progression':
+        case 'followups': // legacy report key
             $rows = $pdo->query(
-                "SELECT f.followup_date, f.interaction_type, f.status, f.discussion_summary,
+                "SELECT f.progression_date, f.interaction_type, f.status, f.discussion_summary,
                         f.prospect_id, f.company_name, f.created_by_name
-                 FROM followups f
-                 ORDER BY f.followup_date DESC, f.id DESC"
+                 FROM lead_progressions f
+                 ORDER BY f.progression_date DESC, f.id DESC"
             )->fetchAll(PDO::FETCH_NUM);
             return [
-                ['Follow-up Date', 'Type', 'Status', 'Discussion', 'Prospect ID', 'Company', 'Created By'],
+                ['Progression Date', 'Type', 'Status', 'Discussion', 'Prospect ID', 'Company', 'Created By'],
                 $rows,
-                'Follow-up Report',
+                'Lead Progression Report',
             ];
 
         case 'commercial_approval':
             $rows = $pdo->query(
                 "SELECT p.prospect_id, p.company_name, p.contact_person, p.mobile, p.business_type,
-                        p.pipeline_stage, p.salesperson_name, p.updated_at,
+                        p.status, p.salesperson_name, p.updated_at,
                         o.onboarding_id, o.commercial_reference, o.overall_status AS onboarding_status
                  FROM prospects p
                  LEFT JOIN onboarding o ON o.prospect_pk = p.id
-                 WHERE p.pipeline_stage IN (
-                     'Commercial Sent', 'Commercial Approved', 'Onboarding', 'Customer Activated'
-                 )
-                 ORDER BY
-                   FIELD(p.pipeline_stage, 'Commercial Sent', 'Commercial Approved', 'Onboarding', 'Customer Activated'),
-                   p.id DESC"
+                 WHERE p.status = 'Completed'
+                 ORDER BY p.id DESC"
             )->fetchAll(PDO::FETCH_NUM);
             return [
                 [
                     'Prospect ID', 'Company', 'Contact', 'Mobile', 'Business Type',
-                    'Pipeline Stage', 'Salesperson', 'Stage Updated',
+                    'Status', 'Salesperson', 'Updated',
                     'Onboarding ID', 'Commercial Reference', 'Onboarding Status',
                 ],
                 $rows,
-                'Commercial Approval Report',
+                'Completed Prospects Report',
             ];
 
         case 'onboarding':
@@ -150,7 +148,7 @@ function report_types(): array
         'prospects',
         'pipeline',
         'salesperson',
-        'followups',
+        'lead_progression',
         'commercial_approval',
         'onboarding',
         'pending_approvals',

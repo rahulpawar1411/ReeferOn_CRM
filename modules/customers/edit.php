@@ -37,7 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $billing_address = trim($_POST['billing_address'] ?? '');
     $operating_location = trim($_POST['operating_location'] ?? '');
     $services = trim($_POST['services'] ?? '');
-    $temperature_requirement = sanitize_option_value($_POST['temperature_requirement'] ?? '', 50);
+    $temperature_requirement = sanitize_option_value($_POST['temperature_requirement'] ?? '', 120);
     $commercial_details = trim($_POST['commercial_details'] ?? '');
     $payment_terms = trim($_POST['payment_terms'] ?? '');
     $credit_limit = trim($_POST['credit_limit'] ?? '');

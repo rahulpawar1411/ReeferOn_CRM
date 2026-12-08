@@ -93,7 +93,7 @@ require_once __DIR__ . '/../../includes/header.php';
     <p class="step-note">
         1) Choose a field. 2) Rename an option and click Save, or Remove it.
         3) Type a new name and click Add. Every option is editable.
-        Changes show on Prospects, Customers, Onboarding, and Follow-ups.
+        Changes show on Prospects, Customers, Onboarding, and Lead Progression.
     </p>
 
     <?php if ($errors): ?>

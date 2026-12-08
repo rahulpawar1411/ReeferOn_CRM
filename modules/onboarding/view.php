@@ -8,6 +8,7 @@ $pageTitle = 'View Onboarding';
 $currentPage = 'onboarding';
 require_once __DIR__ . '/../../includes/functions.php';
 require_perm('onboarding.view');
+ensure_onboarding_customer_type_schema();
 
 $id = (int) ($_GET['id'] ?? 0);
 $stmt = db()->prepare('SELECT * FROM onboarding WHERE id = ?');
@@ -33,7 +34,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
 <div class="toolbar">
     <?php if (can('onboarding.edit')): ?>
-        <a class="btn" href="<?= e(base_url('modules/onboarding/edit.php?id=' . $o['id'])) ?>">Edit Details</a>
+        <a class="btn" href="<?= e(base_url('modules/onboarding/edit.php?id=' . $o['id'])) ?>">Let's Onboard</a>
     <?php endif; ?>
     <a class="btn btn-secondary btn-back-list" href="<?= e(base_url('modules/onboarding/index.php')) ?>">Back to List</a>
     <a class="btn btn-secondary" href="<?= e(base_url('modules/prospects/view.php?id=' . $o['prospect_pk'])) ?>">Open Prospect</a>
@@ -41,7 +42,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
 <div class="card">
     <h2>Customer Information</h2>
-    <p class="step-note"><strong>Step 3 – Onboarding view:</strong> Edit details (GST/PAN/address) → set every document to <strong>Received</strong> or <strong>Not Applicable</strong> → then <em>Submit for Admin Approval</em> from Edit.</p>
+    <p class="step-note"><strong>Step 3 – Onboarding view:</strong> Click <em>Let's Onboard</em> to edit details and documents. Every document must be <strong>Received</strong> or <strong>Not Applicable</strong> before <em>Submit for Admin Approval</em>.</p>
     <dl class="dl-grid">
         <dt>Onboarding ID</dt><dd><?= e($o['onboarding_id']) ?></dd>
         <dt>Prospect ID</dt><dd><?= e($o['prospect_id']) ?></dd>
@@ -55,7 +56,11 @@ require_once __DIR__ . '/../../includes/header.php';
         <dt>GSTIN</dt><dd><?= e($o['gstin'] ?? '-') ?></dd>
         <dt>PAN</dt><dd><?= e($o['pan'] ?? '-') ?></dd>
         <dt>Registered Address</dt><dd><?= nl2br(e($o['registered_address'] ?? '-')) ?></dd>
+        <dt>Customer Type</dt><dd><?= e($o['customer_type'] ?? '-') ?></dd>
+        <dt>Customer Type Remark</dt><dd><?= e($o['customer_type_remark'] ?? '-') ?></dd>
         <dt>Billing Request</dt><dd><?= e($o['billing_request'] ?? '-') ?></dd>
+        <dt>POD Requirement</dt><dd><?= e($o['pod_requirement'] ?? '-') ?></dd>
+        <dt>Invoice Requirement</dt><dd><?= e($o['invoice_requirement'] ?? '-') ?></dd>
         <dt>Billing Remark</dt><dd><?= e($o['billing_remark'] ?? '-') ?></dd>
         <dt>Billing Address</dt><dd><?= nl2br(e($o['billing_address'] ?? '-')) ?></dd>
     </dl>
@@ -64,7 +69,13 @@ require_once __DIR__ . '/../../includes/header.php';
 <div class="card">
     <h2>Business / Service</h2>
     <dl class="dl-grid">
-        <dt>Service</dt><dd><?= e($o['service_required']) ?></dd>
+        <dt>Service Requirement</dt><dd><?= e($o['service_required']) ?></dd>
+        <?php if (($o['service_required'] ?? '') === 'Transportation'): ?>
+            <dt>Transportation Type</dt><dd><?= e($o['transportation_type'] ?? '-') ?></dd>
+        <?php endif; ?>
+        <?php if (($o['service_required'] ?? '') === 'Storage'): ?>
+            <dt>Storage &amp; Temperature</dt><dd><?= e($o['storage_type'] ?? '-') ?></dd>
+        <?php endif; ?>
         <dt>Temperature</dt><dd><?= e($o['temperature_requirement']) ?></dd>
         <dt>Vehicle</dt><dd><?= e($o['vehicle_requirement'] ?? '-') ?></dd>
         <dt>Storage</dt><dd><?= e($o['storage_requirement'] ?? '-') ?></dd>
@@ -80,7 +91,12 @@ require_once __DIR__ . '/../../includes/header.php';
 
 <div class="card">
     <h2>Documents</h2>
-    <p class="step-note">After upload you can always come back here to <strong>View</strong> (open in browser) or <strong>Download</strong> the file.</p>
+    <p class="step-note">
+        View or download files here.
+        <?php if (can('onboarding.edit')): ?>
+            To upload or update, open <a href="<?= e(base_url('modules/onboarding/edit.php?id=' . $o['id'])) ?>">Let's Onboard</a>.
+        <?php endif; ?>
+    </p>
     <table class="data">
         <thead>
         <tr>
@@ -109,14 +125,8 @@ require_once __DIR__ . '/../../includes/header.php';
                         <a href="<?= e(base_url('modules/onboarding/download.php?id=' . $d['id'])) ?>" target="_blank" rel="noopener">View</a>
                         ·
                         <a href="<?= e(base_url('modules/onboarding/download.php?id=' . $d['id'] . '&mode=download')) ?>">Download</a>
-                        ·
-                    <?php endif; ?>
-                    <?php if (can('onboarding.edit')): ?>
-                        <a href="<?= e(base_url('modules/onboarding/upload.php?id=' . $d['id'])) ?>">Upload / Update</a>
-                    <?php endif; ?>
-                    <?php if (can('onboarding.delete_docs') && !empty($d['file_path']) && $o['overall_status'] !== 'Approved'): ?>
-                        ·
-                        <a class="link-danger" href="<?= e(base_url('modules/onboarding/delete_doc.php?id=' . $d['id'])) ?>">Clear</a>
+                    <?php else: ?>
+                        -
                     <?php endif; ?>
                 </td>
             </tr>

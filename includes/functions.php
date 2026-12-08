@@ -169,16 +169,523 @@ function resolve_salesperson(?int $salespersonId, bool $anyStatus = false): ?arr
     ];
 }
 
-/** Built-in Business Type options (extra values come from Masters → Dropdowns). */
+/** Built-in Business Type options (editable in Masters → Dropdowns). */
 function business_types(): array
 {
-    return ['QSR', 'FMCG', 'Ice Cream', 'Retail', 'Other'];
+    return [
+        'Frozen',
+        'Chiller',
+        'Ambient',
+        'Multi-Temperature (Frozen + Chiller + Ambient)',
+        'Frozen + Chiller',
+        'Chiller + Dry',
+        'Frozen + Dry',
+    ];
 }
 
-/** Built-in Service Required options. */
+/** Starting Designation options (editable in Masters → Dropdowns). */
+function designation_options(): array
+{
+    return [
+        'CEO – Chief Executive Officer',
+        'MD – Managing Director',
+        'Director',
+        'President',
+        'VP – Vice President',
+        'GM – General Manager',
+        'DGM – Deputy General Manager',
+        'AGM – Assistant General Manager',
+        'Senior Manager',
+        'Manager',
+        'Deputy Manager',
+        'Assistant Manager',
+        'Team Leader',
+        'Executive',
+        'Assistant / Coordinator',
+        'Other',
+    ];
+}
+
+/** Starting Industry options (editable in Masters → Dropdowns). */
+function industry_options(): array
+{
+    return [
+        'FMCG (Fast-Moving Consumer Goods)',
+        'Pharmaceuticals',
+        'QSR (Quick Service Restaurants)',
+        'Quick Commerce',
+        'Manufacturing',
+        'Food & Beverages',
+        'Dairy & Ice Cream',
+        'Chocolates & Confectionery',
+        'Bakery & Frozen Foods',
+        'Retail & Supermarkets',
+        'E-commerce',
+        'HoReCa (Hotels, Restaurants & Catering)',
+        'Food Processing',
+        'Agriculture & Fresh Produce',
+        'Healthcare',
+        '3PL (Third-Party Logistics)',
+        'Industrial & Chemicals',
+        'Others',
+    ];
+}
+
+/** Starting Region options (editable in Masters → Dropdowns). */
+function region_options(): array
+{
+    return ['West', 'East', 'South', 'North'];
+}
+
+/** Built-in Service Required options (editable in Masters → Dropdowns). */
 function service_required_options(): array
 {
-    return ['Transportation', 'Warehousing', 'EV', 'Integrated Supply Chain', 'Other'];
+    return [
+        'Transportation',
+        'Storage',
+        '4PL Services',
+        '3PL Services',
+        'Supply Chain Consulting',
+        'Other',
+    ];
+}
+
+/** Sub-options shown when Service Requirement = Transportation. */
+function transportation_type_options(): array
+{
+    return [
+        'Primary Transportation',
+        'Secondary Transportation',
+        'Primary and Secondary Transportation',
+    ];
+}
+
+/** Sub-options shown when Service Requirement = Storage. */
+function storage_type_options(): array
+{
+    return [
+        'Frozen Storage',
+        'Chiller Storage',
+        'Ambient Storage',
+        'Frozen + Chiller Storage',
+        'Frozen + Dry Storage',
+        'Chiller + Dry Storage',
+        'Frozen + Chiller + Dry Storage',
+    ];
+}
+
+/** Ensure prospects + onboarding have transportation_type + storage_type columns. */
+function ensure_transportation_type_schema(): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    try {
+        $pdo = db();
+        foreach (['prospects', 'onboarding'] as $table) {
+            $transportCol = $pdo->query("SHOW COLUMNS FROM `$table` LIKE 'transportation_type'")->fetch();
+            if (!$transportCol) {
+                $pdo->exec(
+                    "ALTER TABLE `$table` ADD COLUMN transportation_type VARCHAR(100) DEFAULT NULL
+                     AFTER service_required"
+                );
+            }
+            $storageCol = $pdo->query("SHOW COLUMNS FROM `$table` LIKE 'storage_type'")->fetch();
+            if (!$storageCol) {
+                $hasTransport = (bool) $pdo->query("SHOW COLUMNS FROM `$table` LIKE 'transportation_type'")->fetch();
+                $after = $hasTransport ? 'transportation_type' : 'service_required';
+                $pdo->exec(
+                    "ALTER TABLE `$table` ADD COLUMN storage_type VARCHAR(120) DEFAULT NULL
+                     AFTER `$after`"
+                );
+            }
+        }
+    } catch (Throwable $e) {
+        // Ignore during partial install
+    }
+}
+
+/**
+ * Read transportation_type from POST when service is Transportation.
+ * Checkboxes may post as a single value or as transportation_type[].
+ */
+function parse_transportation_type_post(string $serviceRequired): ?string
+{
+    if ($serviceRequired !== 'Transportation') {
+        return null;
+    }
+    $raw = $_POST['transportation_type'] ?? null;
+    $picked = [];
+    if (is_array($raw)) {
+        foreach ($raw as $v) {
+            $v = sanitize_option_value((string) $v, 100);
+            if ($v !== '' && in_array($v, transportation_type_options(), true)) {
+                $picked[] = $v;
+            }
+        }
+    } else {
+        $v = sanitize_option_value((string) $raw, 100);
+        if ($v !== '' && in_array($v, transportation_type_options(), true)) {
+            $picked[] = $v;
+        }
+    }
+    $picked = array_values(array_unique($picked));
+    if ($picked === []) {
+        return null;
+    }
+    // Prefer the combined option if mixed with Primary/Secondary
+    if (in_array('Primary and Secondary Transportation', $picked, true)) {
+        return 'Primary and Secondary Transportation';
+    }
+    if (count($picked) === 2
+        && in_array('Primary Transportation', $picked, true)
+        && in_array('Secondary Transportation', $picked, true)
+    ) {
+        return 'Primary and Secondary Transportation';
+    }
+    return $picked[0];
+}
+
+/** Validation error when Transportation is selected but no subtype checkbox is ticked. */
+function transportation_type_error(string $serviceRequired, ?string $transportationType): ?string
+{
+    if ($serviceRequired !== 'Transportation') {
+        return null;
+    }
+    if ($transportationType === null || $transportationType === '') {
+        return 'Select a Transportation type (Primary / Secondary / Both).';
+    }
+    if (!in_array($transportationType, transportation_type_options(), true)) {
+        return 'Invalid Transportation type.';
+    }
+    return null;
+}
+
+/**
+ * Checkbox panel under Service Requirement (visible only for Transportation).
+ *
+ * @param list<string>|string|null $selected
+ * @param array{service_file_name?:?string,service_file_path?:?string}|null $existingFile
+ */
+function render_transportation_type_box(string $serviceRequired, $selected = null, ?array $existingFile = null, ?int $prospectPk = null): void
+{
+    $selectedList = [];
+    if (is_array($selected)) {
+        $selectedList = array_map('strval', $selected);
+    } elseif ($selected !== null && trim((string) $selected) !== '') {
+        $selectedList = [trim((string) $selected)];
+    }
+    $open = $serviceRequired === 'Transportation';
+    echo '<div class="form-group full js-transportation-type-box service-sub-box"'
+        . ($open ? '' : ' hidden') . '>';
+    echo '<label>Transportation Type <span class="required">*</span></label>';
+    echo '<div class="service-sub-checks">';
+    foreach (transportation_type_options() as $opt) {
+        $id = 'transport_type_' . substr(md5($opt), 0, 8);
+        $checked = in_array($opt, $selectedList, true) ? ' checked' : '';
+        echo '<label class="service-sub-check" for="' . e($id) . '">';
+        echo '<input type="checkbox" id="' . e($id) . '" name="transportation_type[]" value="'
+            . e($opt) . '" class="js-transportation-type-opt"' . $checked . '>';
+        echo '<span>' . e($opt) . '</span>';
+        echo '</label>';
+    }
+    echo '</div>';
+    echo '<p class="step-note" style="margin:6px 0 0">Pick one Transportation type.</p>';
+    echo '<div class="service-file-upload">';
+    echo '<label class="service-file-label">Transportation Requirement Form</label>';
+    echo '<p class="step-note" style="margin:4px 0 8px">Download the template and/or enter requirements with Add More on the form.</p>';
+    echo '<div class="service-file-actions">';
+    echo '<a class="btn btn-secondary btn-sm" href="' . e(base_url('modules/transportation_requirements/template.php')) . '">Download Template</a>';
+    if ($prospectPk) {
+        echo '<a class="btn btn-sm" href="' . e(base_url('modules/transportation_requirements/form.php?prospect_id=' . (int) $prospectPk)) . '">Open Requirement Form</a>';
+    } else {
+        echo '<span class="muted">Save the prospect first, then open the Requirement Form from Prospect View.</span>';
+    }
+    echo '</div></div>';
+    echo '</div>';
+}
+
+/**
+ * Read storage_type from POST when service is Storage.
+ *
+ * @return string|null
+ */
+function parse_storage_type_post(string $serviceRequired): ?string
+{
+    if ($serviceRequired !== 'Storage') {
+        return null;
+    }
+    $raw = $_POST['storage_type'] ?? null;
+    $picked = [];
+    if (is_array($raw)) {
+        foreach ($raw as $v) {
+            $v = sanitize_option_value((string) $v, 120);
+            if ($v !== '' && in_array($v, storage_type_options(), true)) {
+                $picked[] = $v;
+            }
+        }
+    } else {
+        $v = sanitize_option_value((string) $raw, 120);
+        if ($v !== '' && in_array($v, storage_type_options(), true)) {
+            $picked[] = $v;
+        }
+    }
+    $picked = array_values(array_unique($picked));
+    return $picked[0] ?? null;
+}
+
+/** Validation error when Storage is selected but no subtype checkbox is ticked. */
+function storage_type_error(string $serviceRequired, ?string $storageType): ?string
+{
+    if ($serviceRequired !== 'Storage') {
+        return null;
+    }
+    if ($storageType === null || $storageType === '') {
+        return 'Select a Storage & Temperature type.';
+    }
+    if (!in_array($storageType, storage_type_options(), true)) {
+        return 'Invalid Storage type.';
+    }
+    return null;
+}
+
+/**
+ * Checkbox panel under Service Requirement (visible only for Storage / Warehousing).
+ *
+ * @param list<string>|string|null $selected
+ * @param array{service_file_name?:?string,service_file_path?:?string}|null $existingFile
+ */
+function render_storage_type_box(string $serviceRequired, $selected = null, ?array $existingFile = null, ?int $prospectPk = null): void
+{
+    $selectedList = [];
+    if (is_array($selected)) {
+        $selectedList = array_map('strval', $selected);
+    } elseif ($selected !== null && trim((string) $selected) !== '') {
+        $selectedList = [trim((string) $selected)];
+    }
+    $open = $serviceRequired === 'Storage';
+    echo '<div class="form-group full js-storage-type-box service-sub-box"'
+        . ($open ? '' : ' hidden') . '>';
+    echo '<label>Storage &amp; Temperature <span class="required">*</span></label>';
+    echo '<div class="service-sub-checks">';
+    foreach (storage_type_options() as $opt) {
+        $id = 'storage_type_' . substr(md5($opt), 0, 8);
+        $checked = in_array($opt, $selectedList, true) ? ' checked' : '';
+        echo '<label class="service-sub-check" for="' . e($id) . '">';
+        echo '<input type="checkbox" id="' . e($id) . '" name="storage_type[]" value="'
+            . e($opt) . '" class="js-storage-type-opt"' . $checked . '>';
+        echo '<span>' . e($opt) . '</span>';
+        echo '</label>';
+    }
+    echo '</div>';
+    echo '<p class="step-note" style="margin:6px 0 0">Pick one Storage &amp; Temperature type.</p>';
+    echo '<div class="service-file-upload">';
+    echo '<label class="service-file-label">Storage / Warehousing Requirement Form</label>';
+    echo '<p class="step-note" style="margin:4px 0 8px">Download the template and/or enter requirements with Add More on the form.</p>';
+    echo '<div class="service-file-actions">';
+    echo '<a class="btn btn-secondary btn-sm" href="' . e(base_url('modules/storage_requirements/template.php')) . '">Download Template</a>';
+    if ($prospectPk) {
+        echo '<a class="btn btn-sm" href="' . e(base_url('modules/storage_requirements/form.php?prospect_id=' . (int) $prospectPk)) . '">Open Requirement Form</a>';
+    } else {
+        echo '<span class="muted">Save the prospect first, then open the Requirement Form from Prospect View.</span>';
+    }
+    echo '</div></div>';
+    echo '</div>';
+}
+
+/** File-name slug for a Service Requirement template. */
+function service_requirement_template_slug(string $serviceRequired): string
+{
+    return match ($serviceRequired) {
+        'Transportation' => 'transportation',
+        'Storage' => 'storage',
+        '4PL Services' => '4pl_services',
+        '3PL Services' => '3pl_services',
+        'Supply Chain Consulting' => 'supply_chain_consulting',
+        'Other' => 'other',
+        default => 'other',
+    };
+}
+
+/**
+ * Absolute path to the downloadable template for a service (xlsx preferred, else csv).
+ * Put your real templates in /templates/service_requirement/{slug}.xlsx or .csv
+ */
+function service_requirement_template_file(string $serviceRequired): ?string
+{
+    $slug = service_requirement_template_slug($serviceRequired);
+    $base = dirname(__DIR__) . '/templates/service_requirement/' . $slug;
+    foreach (['.xlsx', '.xls', '.csv'] as $ext) {
+        $path = $base . $ext;
+        if (is_file($path)) {
+            return $path;
+        }
+    }
+    return null;
+}
+
+/** Public download URL for the template matching the selected service. */
+function service_requirement_template_url(string $serviceRequired): string
+{
+    return base_url(
+        'modules/prospects/service_template.php?service=' . rawurlencode($serviceRequired)
+    );
+}
+
+/** Ensure prospects + onboarding can store the uploaded service Excel/CSV. */
+function ensure_service_requirement_file_schema(): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    ensure_transportation_type_schema();
+    try {
+        $pdo = db();
+        foreach (['prospects', 'onboarding'] as $table) {
+            $cols = [
+                'service_file_name' => "VARCHAR(255) DEFAULT NULL",
+                'service_file_path' => "VARCHAR(500) DEFAULT NULL",
+                'service_file_size' => "INT UNSIGNED DEFAULT NULL",
+                'service_file_mime' => "VARCHAR(120) DEFAULT NULL",
+            ];
+            foreach ($cols as $name => $def) {
+                $exists = $pdo->query("SHOW COLUMNS FROM `$table` LIKE " . $pdo->quote($name))->fetch();
+                if (!$exists) {
+                    $pdo->exec("ALTER TABLE `$table` ADD COLUMN `$name` $def");
+                }
+            }
+        }
+    } catch (Throwable $e) {
+        // Ignore during partial install
+    }
+}
+
+/**
+ * Validate + move uploaded Excel/CSV for service requirement.
+ * Returns [ok, error, meta] where meta has name/path/size/mime when ok.
+ *
+ * @return array{0:bool,1:?string,2:?array{name:string,path:string,size:int,mime:?string}}
+ */
+function process_service_requirement_upload(string $folderKey, array $existing = []): array
+{
+    $field = 'service_requirement_file';
+    if (!isset($_FILES[$field]) || ($_FILES[$field]['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        if (!empty($existing['service_file_path'])) {
+            return [true, null, [
+                'name' => (string) ($existing['service_file_name'] ?? ''),
+                'path' => (string) $existing['service_file_path'],
+                'size' => (int) ($existing['service_file_size'] ?? 0),
+                'mime' => $existing['service_file_mime'] ?? null,
+            ]];
+        }
+        return [true, null, null];
+    }
+
+    $file = $_FILES[$field];
+    if (($file['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK) {
+        return [false, 'Service file upload failed (error ' . (int) $file['error'] . ').', null];
+    }
+    $maxBytes = 10 * 1024 * 1024; // 10 MB
+    if (($file['size'] ?? 0) > $maxBytes) {
+        return [false, 'Service file too large. Max 10 MB.', null];
+    }
+    $orig = (string) ($file['name'] ?? 'file');
+    $ext = strtolower(pathinfo($orig, PATHINFO_EXTENSION));
+    if (!in_array($ext, ['csv', 'xls', 'xlsx'], true)) {
+        return [false, 'Upload Excel (.xlsx / .xls) or CSV only.', null];
+    }
+
+    $safeFolder = preg_replace('/[^A-Za-z0-9\-]/', '', $folderKey) ?: 'tmp';
+    $dir = dirname(__DIR__) . '/uploads/service_requirement/' . $safeFolder;
+    if (!is_dir($dir) && !mkdir($dir, 0755, true) && !is_dir($dir)) {
+        return [false, 'Could not create upload folder.', null];
+    }
+
+    $safeBase = preg_replace('/[^A-Za-z0-9_\-]/', '_', pathinfo($orig, PATHINFO_FILENAME));
+    $newName = $safeBase . '_' . time() . '.' . $ext;
+    $dest = $dir . '/' . $newName;
+    if (!move_uploaded_file($file['tmp_name'], $dest)) {
+        return [false, 'Could not save uploaded service file.', null];
+    }
+
+    // Remove previous file if replaced
+    if (!empty($existing['service_file_path'])) {
+        $old = dirname(__DIR__) . '/' . ltrim((string) $existing['service_file_path'], '/');
+        $root = realpath(dirname(__DIR__) . '/uploads/service_requirement');
+        $oldReal = realpath($old);
+        if ($root && $oldReal && str_starts_with($oldReal, $root) && is_file($oldReal)) {
+            @unlink($oldReal);
+        }
+    }
+
+    return [true, null, [
+        'name' => $orig,
+        'path' => 'uploads/service_requirement/' . $safeFolder . '/' . $newName,
+        'size' => (int) $file['size'],
+        'mime' => $file['type'] ?: null,
+    ]];
+}
+
+/**
+ * Download template + Excel/CSV upload controls (used inside subtype boxes).
+ *
+ * @param array{service_file_name?:?string,service_file_path?:?string}|null $existing
+ */
+function render_service_requirement_file_fields(string $serviceRequired, ?array $existing = null): void
+{
+    $tplUrl = service_requirement_template_url($serviceRequired);
+    $hasTpl = service_requirement_template_file($serviceRequired) !== null;
+    $existingName = trim((string) ($existing['service_file_name'] ?? ''));
+    $existingPath = trim((string) ($existing['service_file_path'] ?? ''));
+
+    $available = [];
+    foreach (service_required_options() as $svc) {
+        if (service_requirement_template_file($svc) !== null) {
+            $available[] = $svc;
+        }
+    }
+
+    echo '<div class="service-file-upload" data-service="' . e($serviceRequired) . '"'
+        . ' data-template-services="' . e(implode('|', $available)) . '">';
+    echo '<label class="service-file-label">Upload Excel / CSV</label>';
+    echo '<p class="step-note" style="margin:4px 0 8px">Download the template for <strong class="js-service-template-name">'
+        . e($serviceRequired) . '</strong>, fill it, then upload (.xlsx / .xls / .csv, max 10 MB).</p>';
+    echo '<div class="service-file-actions">';
+    // Always keep the link in DOM so JS can update it when Service Requirement changes.
+    echo '<a class="btn btn-secondary btn-sm js-service-template-link" href="' . e($tplUrl) . '"'
+        . ($hasTpl ? '' : ' hidden') . '>Download Template</a>';
+    echo '<span class="muted js-service-template-missing"' . ($hasTpl ? ' hidden' : '') . '>'
+        . 'Template not uploaded yet for this service.</span>';
+    echo '</div>';
+    echo '<input type="file" name="service_requirement_file" accept=".csv,.xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">';
+    if ($existingName !== '' && $existingPath !== '') {
+        echo '<p class="step-note" style="margin:8px 0 0">Current file: <strong>'
+            . e($existingName) . '</strong>';
+        echo ' — <a href="' . e(base_url('modules/prospects/download_service_file.php?path='
+            . rawurlencode($existingPath))) . '">Download</a></p>';
+    }
+    echo '</div>';
+}
+
+/**
+ * Standalone upload box for Service Requirement values other than Transportation / Storage.
+ *
+ * @param array{service_file_name?:?string,service_file_path?:?string}|null $existing
+ */
+function render_service_requirement_upload_box(string $serviceRequired, ?array $existing = null): void
+{
+    $special = in_array($serviceRequired, ['Transportation', 'Storage'], true);
+    $open = $serviceRequired !== '' && !$special;
+    $forFields = ($serviceRequired !== '' && !$special) ? $serviceRequired : 'Other';
+    echo '<div class="form-group full js-service-file-box service-sub-box"'
+        . ($open ? '' : ' hidden') . '>';
+    echo '<label>Service Requirement File</label>';
+    render_service_requirement_file_fields($forFields, $existing);
+    echo '</div>';
 }
 
 /** Built-in Lead Source options. */
@@ -187,10 +694,17 @@ function lead_source_options(): array
     return ['Reference', 'Website', 'Direct', 'LinkedIn', 'Other'];
 }
 
-/** Built-in temperature bands. */
+/** Built-in temperature bands (editable in Masters → Dropdowns). */
 function temperature_options(): array
 {
-    return ['Ambient', 'Chiller', 'Frozen'];
+    return [
+        'Frozen -18°C to -25°C',
+        'Chiller - 0°C to +8°C',
+        'Controlled Ambient - +15°C to +25°C',
+        'Ambient - Normal Room Temperature',
+        'Multi-Temperature - Combination of Frozen, Chiller & Ambient',
+        'Other',
+    ];
 }
 
 /** Trim and shorten a posted dropdown option value. */
@@ -241,6 +755,9 @@ function dropdown_option_field_keys(): array
 {
     return [
         'business_type',
+        'designation',
+        'industry',
+        'region',
         'service_required',
         'lead_source',
         'temperature_requirement',
@@ -255,12 +772,15 @@ function dropdown_option_field_labels(): array
 {
     return [
         'business_type' => 'Business Type',
-        'service_required' => 'Service Required',
+        'designation' => 'Designation',
+        'industry' => 'Industry',
+        'region' => 'Region',
+        'service_required' => 'Service Requirement',
         'lead_source' => 'Lead Source',
         'temperature_requirement' => 'Temperature Requirement',
         'vehicle_requirement' => 'Vehicle Requirement',
         'storage_requirement' => 'Storage Requirement',
-        'interaction_type' => 'Interaction Type (Follow-ups)',
+        'interaction_type' => 'Interaction Type (Lead Progression)',
     ];
 }
 
@@ -269,6 +789,9 @@ function standard_options_for(string $fieldKey): array
 {
     return match ($fieldKey) {
         'business_type' => business_types(),
+        'designation' => designation_options(),
+        'industry' => industry_options(),
+        'region' => region_options(),
         'service_required' => service_required_options(),
         'lead_source' => lead_source_options(),
         'temperature_requirement' => temperature_options(),
@@ -359,6 +882,27 @@ function seed_dropdown_master_options(): void
             $has->execute([$key, $opt]);
             if (!$has->fetch()) {
                 $ins->execute([$key, $opt, 'Starting option']);
+            }
+        }
+        // Keep free-text values already on prospects so old records still match the list
+        if ($key === 'designation' || $key === 'industry' || $key === 'region') {
+            try {
+                $existing = $pdo->query(
+                    "SELECT DISTINCT `$key` AS v FROM prospects
+                     WHERE `$key` IS NOT NULL AND TRIM(`$key`) <> ''"
+                );
+                foreach ($existing ?: [] as $row) {
+                    $opt = sanitize_option_value((string) ($row['v'] ?? ''));
+                    if ($opt === '') {
+                        continue;
+                    }
+                    $has->execute([$key, $opt]);
+                    if (!$has->fetch()) {
+                        $ins->execute([$key, $opt, 'From existing prospect']);
+                    }
+                }
+            } catch (Throwable $e) {
+                // Prospects table may be missing during install
             }
         }
         $mark->execute([$key]);
@@ -823,10 +1367,55 @@ function format_money($amount): string
     return '₹' . number_format((float) $amount, 2);
 }
 
-/** Sales pipeline stages – order matters for the sales journey. */
+/** CSS modifier class for status badges (Open / Completed / Hold / Lost / …). */
+function status_badge_class(?string $status): string
+{
+    $key = strtolower(trim((string) $status));
+    return match ($key) {
+        'open' => 'badge-open',
+        'completed' => 'badge-completed',
+        'hold', 'on hold' => 'badge-hold',
+        'lost' => 'badge-lost',
+        'inactive', 'cancelled', 'rejected' => 'badge-inactive',
+        'active', 'approved', 'received' => 'badge-active',
+        'draft', 'pending', 'submitted', 'in approval' => 'badge-pending',
+        default => '',
+    };
+}
+
+require_once __DIR__ . '/transportation_requirements.php';
+require_once __DIR__ . '/storage_requirements.php';
+
+/** Colored status badge HTML. */
+function status_badge(?string $status): string
+{
+    $label = $status !== null && $status !== '' ? $status : '-';
+    $mod = status_badge_class($label);
+    $class = 'badge' . ($mod !== '' ? ' ' . $mod : '');
+    return '<span class="' . e($class) . '">' . e($label) . '</span>';
+}
+
+/** Prospect Status options (Open / Completed / Hold / Lost). Soft-delete uses Inactive separately. */
+function prospect_statuses(): array
+{
+    return ['Open', 'Completed', 'Hold', 'Lost'];
+}
+
+/** @deprecated Use prospect_statuses() — kept for older call sites. */
 function pipeline_stages(): array
 {
-    return [
+    return prospect_statuses();
+}
+
+/**
+ * All values prospects.status may already store (includes legacy Active/stage names).
+ * Form dropdowns use prospect_statuses() only (+ Inactive for soft-delete).
+ */
+function allowed_prospect_statuses(): array
+{
+    return array_values(array_unique(array_merge(prospect_statuses(), [
+        'Inactive',
+        'Active',
         'New Prospect',
         'Calling',
         'Meeting',
@@ -836,16 +1425,114 @@ function pipeline_stages(): array
         'Commercial Approved',
         'Onboarding',
         'Customer Activated',
-        'Lost',
         'On Hold',
         'Cancelled',
-    ];
+    ])));
+}
+
+/** @deprecated Use allowed_prospect_statuses(). */
+function allowed_pipeline_stages(): array
+{
+    return allowed_prospect_statuses();
+}
+
+/** Map old pipeline_stage / Active labels onto the new status set. */
+function normalize_prospect_status(string $value): string
+{
+    $v = trim($value);
+    if ($v === '' || $v === 'Active' || $v === 'New Prospect') {
+        return 'Open';
+    }
+    if ($v === 'On Hold') {
+        return 'Hold';
+    }
+    if (in_array($v, ['Commercial Approved', 'Customer Activated', 'Onboarding'], true)) {
+        return 'Completed';
+    }
+    if (in_array($v, prospect_statuses(), true) || $v === 'Inactive') {
+        return $v;
+    }
+    // Unknown legacy stage → keep as Open so the row stays usable
+    return 'Open';
+}
+
+/** SQL fragment: prospect row is not soft-deleted. */
+function prospect_not_inactive_sql(string $column = 'status'): string
+{
+    return $column . " <> 'Inactive'";
+}
+
+/**
+ * Ensure prospects.status stores Open / Completed / Hold / Lost / Inactive
+ * and migrate legacy Active + pipeline_stage values into status.
+ */
+function ensure_prospect_status_schema(): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    try {
+        $pdo = db();
+        $statusCol = $pdo->query("SHOW COLUMNS FROM prospects LIKE 'status'")->fetch();
+        if ($statusCol) {
+            $type = strtolower((string) ($statusCol['Type'] ?? ''));
+            if (str_starts_with($type, 'enum(') || !str_starts_with($type, 'varchar')) {
+                $pdo->exec("ALTER TABLE prospects MODIFY status VARCHAR(50) NOT NULL DEFAULT 'Open'");
+            }
+        }
+        $stageCol = $pdo->query("SHOW COLUMNS FROM prospects LIKE 'pipeline_stage'")->fetch();
+        if ($stageCol) {
+            $type = strtolower((string) ($stageCol['Type'] ?? ''));
+            if (str_starts_with($type, 'enum(')) {
+                $pdo->exec("ALTER TABLE prospects MODIFY pipeline_stage VARCHAR(50) NOT NULL DEFAULT 'Open'");
+            }
+        }
+        // One-time style migrate: Active/legacy stage → status from pipeline_stage
+        $rows = $pdo->query(
+            "SELECT id, status, pipeline_stage FROM prospects
+             WHERE status IN ('Active','New Prospect','Calling','Meeting','Proposal Sent','Negotiation',
+                              'Commercial Sent','Commercial Approved','Onboarding','Customer Activated',
+                              'On Hold','Cancelled')
+                OR (status NOT IN ('Open','Completed','Hold','Lost','Inactive') AND status <> '')"
+        )->fetchAll();
+        $upd = $pdo->prepare('UPDATE prospects SET status = ?, pipeline_stage = ? WHERE id = ?');
+        foreach ($rows as $r) {
+            $raw = (string) $r['status'];
+            if ($raw === 'Active' || $raw === '') {
+                $raw = (string) ($r['pipeline_stage'] ?? 'Open');
+            }
+            $norm = normalize_prospect_status($raw);
+            $upd->execute([$norm, $norm, (int) $r['id']]);
+        }
+        // Keep pipeline_stage aligned for non-Inactive rows that already use new statuses
+        $pdo->exec(
+            "UPDATE prospects SET pipeline_stage = status
+             WHERE status IN ('Open','Completed','Hold','Lost')
+               AND (pipeline_stage IS NULL OR pipeline_stage <> status)"
+        );
+    } catch (Throwable $e) {
+        // Ignore during partial install
+    }
+}
+
+/** @deprecated Use ensure_prospect_status_schema(). */
+function ensure_prospect_pipeline_schema(): void
+{
+    ensure_prospect_status_schema();
 }
 
 /** How the salesperson contacted the prospect. */
 function interaction_types(): array
 {
     return ['Phone Call', 'Email', 'Meeting', 'WhatsApp', 'Other'];
+}
+
+/** New Stage choices on Lead Progression (stored as status). */
+function lead_progression_stages(): array
+{
+    return ['Open', 'Completed', 'Hold', 'Lost'];
 }
 
 /** Documents needed before Admin can approve onboarding. */
@@ -953,6 +1640,152 @@ function render_choice_popup(string $name, string $title, array $options, ?strin
         echo '<li><button type="button" class="choice-option js-choice-option' . $selClass . '" data-value="' . e($opt) . '">' . e($opt) . '</button></li>';
     }
     echo '</ul></div></div></div>';
+}
+
+/**
+ * Rename Follow-ups → Lead Progression in DB (table, columns, role permissions).
+ * Safe to call repeatedly.
+ */
+function ensure_lead_progression_schema(): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    try {
+        $pdo = db();
+        $tables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+        $hasFollowups = in_array('followups', $tables, true);
+        $hasLead = in_array('lead_progressions', $tables, true);
+
+        if ($hasFollowups && !$hasLead) {
+            $pdo->exec('RENAME TABLE followups TO lead_progressions');
+            $hasLead = true;
+            $hasFollowups = false;
+        }
+
+        if ($hasLead) {
+            $cols = $pdo->query('SHOW COLUMNS FROM lead_progressions')->fetchAll(PDO::FETCH_COLUMN);
+            if (in_array('followup_date', $cols, true) && !in_array('progression_date', $cols, true)) {
+                $pdo->exec('ALTER TABLE lead_progressions CHANGE followup_date progression_date DATE NOT NULL');
+            }
+            if (in_array('next_followup_date', $cols, true) && !in_array('next_progression_date', $cols, true)) {
+                $pdo->exec('ALTER TABLE lead_progressions CHANGE next_followup_date next_progression_date DATE DEFAULT NULL');
+            }
+            // New Stage options: Open, Completed, Hold, Lost (replace Cancelled)
+            try {
+                $pdo->exec("UPDATE lead_progressions SET status = 'Hold' WHERE status = 'Cancelled'");
+            } catch (Throwable $e) {
+                // ignore
+            }
+            $pdo->exec(
+                "ALTER TABLE lead_progressions
+                 MODIFY status VARCHAR(30) NOT NULL DEFAULT 'Open'"
+            );
+        } elseif (!$hasFollowups) {
+            $pdo->exec(
+                "CREATE TABLE IF NOT EXISTS lead_progressions (
+                  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                  prospect_pk INT UNSIGNED NOT NULL,
+                  prospect_id VARCHAR(30) NOT NULL,
+                  company_name VARCHAR(200) NOT NULL,
+                  contact_person VARCHAR(150) NOT NULL,
+                  progression_date DATE NOT NULL,
+                  interaction_type VARCHAR(100) NOT NULL,
+                  discussion_summary TEXT DEFAULT NULL,
+                  next_progression_date DATE DEFAULT NULL,
+                  remarks TEXT DEFAULT NULL,
+                  status VARCHAR(30) NOT NULL DEFAULT 'Open',
+                  created_by INT UNSIGNED NOT NULL,
+                  created_by_name VARCHAR(150) NOT NULL,
+                  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                  updated_at DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+                  KEY idx_lead_prog_prospect (prospect_pk),
+                  KEY idx_lead_prog_date (progression_date),
+                  KEY idx_lead_prog_status (status),
+                  KEY idx_lead_prog_next (next_progression_date),
+                  CONSTRAINT fk_lead_prog_prospect FOREIGN KEY (prospect_pk) REFERENCES prospects(id) ON DELETE CASCADE,
+                  CONSTRAINT fk_lead_prog_created_by FOREIGN KEY (created_by) REFERENCES users(id)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+            );
+        }
+
+        $pCols = $pdo->query('SHOW COLUMNS FROM prospects')->fetchAll(PDO::FETCH_COLUMN);
+        if (in_array('next_followup_date', $pCols, true) && !in_array('next_progression_date', $pCols, true)) {
+            $pdo->exec('ALTER TABLE prospects CHANGE next_followup_date next_progression_date DATE DEFAULT NULL');
+        }
+
+        // Role permission keys: followups.* → lead_progression.*
+        $roles = $pdo->query('SELECT id, permissions_json FROM roles')->fetchAll();
+        foreach ($roles as $role) {
+            $json = (string) ($role['permissions_json'] ?? '');
+            if ($json === '' || (strpos($json, 'followups.') === false && strpos($json, '"followups"') === false)) {
+                continue;
+            }
+            $updated = str_replace(
+                ['followups.view', 'followups.create', '"followups"'],
+                ['lead_progression.view', 'lead_progression.create', '"lead_progression"'],
+                $json
+            );
+            if ($updated !== $json) {
+                $pdo->prepare('UPDATE roles SET permissions_json = ? WHERE id = ?')
+                    ->execute([$updated, $role['id']]);
+            }
+        }
+
+        try {
+            $pdo->exec(
+                "UPDATE notifications
+                 SET related_module = 'lead_progression'
+                 WHERE related_module = 'followups'"
+            );
+            $pdo->exec(
+                "UPDATE audit_logs
+                 SET module = 'lead_progression'
+                 WHERE module = 'followups'"
+            );
+        } catch (Throwable $e) {
+            // Optional tables / columns may differ
+        }
+    } catch (Throwable $e) {
+        // Ignore during partial install
+    }
+}
+
+/** Add Region and Pincode columns on prospects if missing. */
+function ensure_prospect_location_schema(): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    try {
+        $pdo = db();
+        $cols = $pdo->query('SHOW COLUMNS FROM prospects')->fetchAll(PDO::FETCH_COLUMN);
+        if (!in_array('region', $cols, true)) {
+            $pdo->exec('ALTER TABLE prospects ADD COLUMN region VARCHAR(100) DEFAULT NULL AFTER industry');
+        }
+        if (!in_array('pincode', $cols, true)) {
+            $pdo->exec('ALTER TABLE prospects ADD COLUMN pincode VARCHAR(20) DEFAULT NULL AFTER region');
+        }
+    } catch (Throwable $e) {
+        // Ignore during partial install
+    }
+}
+
+/** Optional Indian PIN: blank allowed, otherwise 6 digits. */
+function pincode_error(?string $raw, bool $required = false): ?string
+{
+    $pin = trim((string) $raw);
+    if ($pin === '') {
+        return $required ? 'Pincode is required.' : null;
+    }
+    if (!preg_match('/^\d{6}$/', $pin)) {
+        return 'Pincode must be 6 digits.';
+    }
+    return null;
 }
 
 /** Extra vehicle lines on a prospect (Type, Capacity, Qty). */
@@ -1187,6 +2020,52 @@ function render_prospect_vehicle_editor(array $rows): void
 function billing_request_options(): array
 {
     return ['GST Bill', 'RCM Bill', 'EXIM Bill', 'Other'];
+}
+
+/** Customer Type on Let's Onboard (after Registered Address). */
+function customer_type_options(): array
+{
+    return ['Direct Customer', 'Third Party', 'Other'];
+}
+
+/** POD / Invoice copy requirement options. */
+function copy_requirement_options(): array
+{
+    return ['Soft copy', 'Hard copy'];
+}
+
+/** Add Let's Onboard extra columns on onboarding if missing. */
+function ensure_onboarding_customer_type_schema(): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    try {
+        $pdo = db();
+        $cols = $pdo->query('SHOW COLUMNS FROM onboarding')->fetchAll(PDO::FETCH_COLUMN);
+        if (!in_array('customer_type', $cols, true)) {
+            $pdo->exec('ALTER TABLE onboarding ADD COLUMN customer_type VARCHAR(50) DEFAULT NULL AFTER registered_address');
+            $cols[] = 'customer_type';
+        }
+        if (!in_array('customer_type_remark', $cols, true)) {
+            $after = in_array('customer_type', $cols, true) ? 'customer_type' : 'registered_address';
+            $pdo->exec("ALTER TABLE onboarding ADD COLUMN customer_type_remark VARCHAR(250) DEFAULT NULL AFTER `$after`");
+            $cols[] = 'customer_type_remark';
+        }
+        if (!in_array('pod_requirement', $cols, true)) {
+            $after = in_array('billing_request', $cols, true) ? 'billing_request' : 'customer_type_remark';
+            $pdo->exec("ALTER TABLE onboarding ADD COLUMN pod_requirement VARCHAR(50) DEFAULT NULL AFTER `$after`");
+            $cols[] = 'pod_requirement';
+        }
+        if (!in_array('invoice_requirement', $cols, true)) {
+            $after = in_array('pod_requirement', $cols, true) ? 'pod_requirement' : 'billing_request';
+            $pdo->exec("ALTER TABLE onboarding ADD COLUMN invoice_requirement VARCHAR(50) DEFAULT NULL AFTER `$after`");
+        }
+    } catch (Throwable $e) {
+        // Ignore during partial install
+    }
 }
 
 /** Vehicle size options for onboarding forms. */
@@ -1606,12 +2485,16 @@ function soft_activate_prospect(int $prospectPk, string $reason = ''): void
     if (!$p) {
         throw new RuntimeException('Prospect not found.');
     }
-    if ($p['status'] === 'Active') {
+    if ($p['status'] !== 'Inactive') {
         throw new RuntimeException('Prospect is already Active.');
     }
-    $pdo->prepare('UPDATE prospects SET status = ?, updated_by = ? WHERE id = ?')
-        ->execute(['Active', current_user()['id'], $prospectPk]);
-    write_audit('prospects', $p['prospect_id'], 'ACTIVE', $p['status'], $reason !== '' ? $reason : 'Active');
+    $restore = normalize_prospect_status((string) ($p['pipeline_stage'] ?? 'Open'));
+    if ($restore === 'Inactive') {
+        $restore = 'Open';
+    }
+    $pdo->prepare('UPDATE prospects SET status = ?, pipeline_stage = ?, updated_by = ? WHERE id = ?')
+        ->execute([$restore, $restore, current_user()['id'], $prospectPk]);
+    write_audit('prospects', $p['prospect_id'], 'ACTIVE', $p['status'], $reason !== '' ? $reason : $restore);
 }
 
 /** Set customer status back to Active. */
@@ -1704,13 +2587,16 @@ function clear_onboarding_document(int $docId): void
 // =============================================================================
 
 /**
- * Move a prospect to a new pipeline stage.
- * Also writes stage history, audit log, and a notification.
+ * Move a prospect to a new status (Open / Completed / Hold / Lost).
+ * Writes history, audit log, and a notification when Completed.
+ * pipeline_stage is kept in sync for older reports.
  */
-function change_prospect_stage(int $prospectPk, string $toStage, string $remarks, ?string $nextFollowupDate = null): void
+function change_prospect_status(int $prospectPk, string $toStatus, string $remarks, ?string $nextFollowupDate = null): void
 {
-    if (!in_array($toStage, pipeline_stages(), true)) {
-        throw new InvalidArgumentException('Invalid pipeline stage.');
+    ensure_prospect_status_schema();
+    $toStatus = normalize_prospect_status($toStatus);
+    if (!in_array($toStatus, prospect_statuses(), true)) {
+        throw new InvalidArgumentException('Invalid prospect status.');
     }
 
     $pdo = db();
@@ -1725,19 +2611,23 @@ function change_prospect_stage(int $prospectPk, string $toStage, string $remarks
             throw new RuntimeException('Prospect not found.');
         }
 
-        $fromStage = $p['pipeline_stage'];
+        $fromStatus = normalize_prospect_status((string) $p['status']);
+        if ($fromStatus === 'Inactive') {
+            $fromStatus = normalize_prospect_status((string) ($p['pipeline_stage'] ?? 'Open'));
+        }
 
         $upd = $pdo->prepare(
-            'UPDATE prospects SET pipeline_stage = ?, next_followup_date = COALESCE(?, next_followup_date), updated_by = ? WHERE id = ?'
+            'UPDATE prospects SET status = ?, pipeline_stage = ?, next_progression_date = COALESCE(?, next_progression_date), updated_by = ? WHERE id = ?'
         );
         $upd->execute([
-            $toStage,
+            $toStatus,
+            $toStatus,
             ($nextFollowupDate !== null && $nextFollowupDate !== '') ? $nextFollowupDate : null,
             $user['id'],
             $prospectPk,
         ]);
 
-        if ($fromStage !== $toStage) {
+        if ($fromStatus !== $toStatus) {
             $hist = $pdo->prepare(
                 'INSERT INTO prospect_stage_history
                  (prospect_pk, from_stage, to_stage, remarks, updated_by, updated_by_name)
@@ -1745,22 +2635,22 @@ function change_prospect_stage(int $prospectPk, string $toStage, string $remarks
             );
             $hist->execute([
                 $prospectPk,
-                $fromStage,
-                $toStage,
+                $fromStatus,
+                $toStatus,
                 $remarks !== '' ? $remarks : null,
                 $user['id'],
                 $user['name'],
             ]);
 
-            write_audit('prospects', $p['prospect_id'], 'STAGE_CHANGE', $fromStage, $toStage);
+            write_audit('prospects', $p['prospect_id'], 'STATUS_CHANGE', $fromStatus, $toStatus);
         }
 
         $pdo->commit();
 
-        if ($fromStage !== $toStage && $toStage === 'Commercial Approved') {
+        if ($fromStatus !== $toStatus && $toStatus === 'Completed') {
             create_notification(
-                'Commercial Approved',
-                'Commercial Approved',
+                'Ready for Onboarding',
+                'Ready for Onboarding',
                 $p['prospect_id'] . ' – ' . $p['company_name'] . ' ready for onboarding.',
                 base_url('modules/prospects/view.php?id=' . $prospectPk),
                 'prospects',
@@ -1773,6 +2663,12 @@ function change_prospect_stage(int $prospectPk, string $toStage, string $remarks
         }
         throw $e;
     }
+}
+
+/** @deprecated Use change_prospect_status(). */
+function change_prospect_stage(int $prospectPk, string $toStage, string $remarks, ?string $nextFollowupDate = null): void
+{
+    change_prospect_status($prospectPk, $toStage, $remarks, $nextFollowupDate);
 }
 
 // =============================================================================

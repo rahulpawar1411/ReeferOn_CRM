@@ -728,6 +728,176 @@
     });
   }
 
+  function bindCustomerTypeRemark() {
+    var select = document.getElementById('customer_type');
+    var wrap = document.querySelector('.js-customer-type-remark');
+    if (!select || !wrap) return;
+
+    function sync() {
+      var isOther = (select.value || '') === 'Other';
+      wrap.hidden = !isOther;
+      if (!isOther) {
+        var input = wrap.querySelector('input[name="customer_type_remark"]');
+        if (input) input.value = '';
+      }
+    }
+
+    select.addEventListener('change', sync);
+    sync();
+  }
+
+  function bindServiceSubtypeBoxes() {
+    var select = document.getElementById('service_required');
+    if (!select) return;
+
+    var transportBoxes = document.querySelectorAll('.js-transportation-type-box');
+    var storageBoxes = document.querySelectorAll('.js-storage-type-box');
+    var fileBoxes = document.querySelectorAll('.js-service-file-box');
+    if (!transportBoxes.length && !storageBoxes.length && !fileBoxes.length) return;
+
+    var templateBase = '';
+    var sampleLink = document.querySelector('.js-service-template-link');
+    if (sampleLink && sampleLink.href) {
+      try {
+        var u = new URL(sampleLink.href, window.location.href);
+        u.search = '';
+        templateBase = u.pathname;
+      } catch (err) {
+        templateBase = '';
+      }
+    }
+
+    function clearChecks(box, optSelector) {
+      box.querySelectorAll(optSelector).forEach(function (cb) {
+        cb.checked = false;
+      });
+    }
+
+    function syncFileInputs() {
+      document.querySelectorAll('.service-sub-box').forEach(function (box) {
+        var disabled = !!box.hidden;
+        box.querySelectorAll('input[type="file"]').forEach(function (inp) {
+          inp.disabled = disabled;
+        });
+      });
+    }
+
+    function syncTemplateLink(box, serviceName) {
+      var wrap = box.querySelector('.service-file-upload');
+      var link = box.querySelector('.js-service-template-link');
+      var missing = box.querySelector('.js-service-template-missing');
+      var nameEl = box.querySelector('.js-service-template-name');
+      if (nameEl) nameEl.textContent = serviceName;
+      if (wrap) wrap.setAttribute('data-service', serviceName);
+
+      var available = ((wrap && wrap.getAttribute('data-template-services')) || '')
+        .split('|')
+        .filter(Boolean);
+      var hasTpl = available.indexOf(serviceName) !== -1;
+
+      if (link) {
+        if (templateBase) {
+          link.href = templateBase + '?service=' + encodeURIComponent(serviceName);
+        }
+        link.hidden = !hasTpl;
+      }
+      if (missing) missing.hidden = hasTpl;
+    }
+
+    function sync() {
+      var value = select.value || '';
+      var isTransport = value === 'Transportation';
+      var isStorage = value === 'Storage';
+      var isOtherService = value !== '' && !isTransport && !isStorage;
+
+      transportBoxes.forEach(function (box) {
+        box.hidden = !isTransport;
+        if (!isTransport) clearChecks(box, '.js-transportation-type-opt');
+      });
+      storageBoxes.forEach(function (box) {
+        box.hidden = !isStorage;
+        if (!isStorage) clearChecks(box, '.js-storage-type-opt');
+      });
+      fileBoxes.forEach(function (box) {
+        box.hidden = !isOtherService;
+        if (isOtherService) {
+          syncTemplateLink(box, value);
+        }
+      });
+      syncFileInputs();
+    }
+
+    select.addEventListener('change', sync);
+    sync();
+
+    function bindExclusive(optSelector, boxSelector) {
+      document.querySelectorAll(optSelector).forEach(function (cb) {
+        cb.addEventListener('change', function () {
+          if (!cb.checked) return;
+          var box = cb.closest(boxSelector);
+          if (!box) return;
+          box.querySelectorAll(optSelector).forEach(function (other) {
+            if (other !== cb) other.checked = false;
+          });
+        });
+      });
+    }
+
+    bindExclusive('.js-transportation-type-opt', '.js-transportation-type-box');
+    bindExclusive('.js-storage-type-opt', '.js-storage-type-box');
+  }
+
+  function bindRequirementCards(prefix) {
+    var list = document.querySelector('.js-' + prefix + '-list');
+    var tpl = document.getElementById('js-' + prefix + '-template');
+    var addBtn = document.querySelector('.js-' + prefix + '-add');
+    if (!list || !tpl || !addBtn) return;
+
+    var nameRe = new RegExp(prefix + '\\[\\d+\\]', 'g');
+
+    function reindex() {
+      var cards = list.querySelectorAll('.js-' + prefix + '-card');
+      cards.forEach(function (card, index) {
+        card.setAttribute('data-index', String(index));
+        var title = card.querySelector('.tr-card-head strong');
+        if (title) title.textContent = 'Requirement #' + (index + 1);
+        card.querySelectorAll('[name]').forEach(function (el) {
+          var name = el.getAttribute('name') || '';
+          el.setAttribute('name', name.replace(nameRe, prefix + '[' + index + ']'));
+        });
+        var remove = card.querySelector('.js-' + prefix + '-remove');
+        if (remove) remove.style.display = index === 0 && cards.length === 1 ? 'none' : '';
+      });
+    }
+
+    addBtn.addEventListener('click', function () {
+      var node = tpl.content.firstElementChild.cloneNode(true);
+      list.appendChild(node);
+      reindex();
+    });
+
+    list.addEventListener('click', function (e) {
+      var btn = e.target.closest('.js-' + prefix + '-remove');
+      if (!btn) return;
+      var card = btn.closest('.js-' + prefix + '-card');
+      if (!card) return;
+      var cards = list.querySelectorAll('.js-' + prefix + '-card');
+      if (cards.length <= 1) return;
+      card.remove();
+      reindex();
+    });
+
+    reindex();
+  }
+
+  function bindTransportationRequirementCards() {
+    bindRequirementCards('tr');
+  }
+
+  function bindStorageRequirementCards() {
+    bindRequirementCards('sr');
+  }
+
   function bindVehicleRows() {
     document.querySelectorAll('.js-vehicle-rows').forEach(function (box) {
       var list = box.querySelector('.js-vehicle-list');
@@ -905,6 +1075,10 @@
     bindGlobalSearchSuggest();
     bindChoicePopups();
     bindVehicleRows();
+    bindCustomerTypeRemark();
+    bindServiceSubtypeBoxes();
+    bindTransportationRequirementCards();
+    bindStorageRequirementCards();
     bindDeleteConfirm();
     bindToasts();
     bindMobileNav();

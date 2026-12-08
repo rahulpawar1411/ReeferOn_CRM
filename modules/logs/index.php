@@ -125,7 +125,7 @@ require_once __DIR__ . '/../../includes/header.php';
 <div class="card">
     <h2>Activity Logs</h2>
     <p class="step-note">
-        Every important CRM action is recorded here (create, update, stage change, follow-up, document upload,
+        Every important CRM action is recorded here (create, update, stage change, lead progression, document upload,
         submit, approve/reject, customer code). Total: <strong><?= (int) $counts['total'] ?></strong>
         — today: <strong><?= (int) $counts['today'] ?></strong>
         — <strong><?= (int) page_size_logs() ?></strong> rows per page.
@@ -213,7 +213,7 @@ require_once __DIR__ . '/../../includes/header.php';
     <h2>What gets logged</h2>
     <ul>
         <li><strong>prospects</strong> — CREATE, UPDATE, STAGE_CHANGE</li>
-        <li><strong>followups</strong> — CREATE, COMPLETE</li>
+        <li><strong>lead_progression</strong> — CREATE, COMPLETE</li>
         <li><strong>onboarding</strong> — CREATE, UPDATE, SUBMIT, APPROVED, REJECTED</li>
         <li><strong>onboarding_documents</strong> — UPLOAD / status change, DOWNLOAD</li>
         <li><strong>customers</strong> — CREATE (from approval or direct add), UPDATE</li>

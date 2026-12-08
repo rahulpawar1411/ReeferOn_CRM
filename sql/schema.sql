@@ -55,7 +55,8 @@ CREATE TABLE IF NOT EXISTS id_sequences (
 INSERT INTO id_sequences (seq_name, prefix, next_number, pad_length) VALUES
   ('prospect', 'REO-LEAD-', 1, 4),
   ('onboarding', 'REO-ONB-', 1, 4),
-  ('customer', 'REO-CUS-', 1, 4)
+  ('customer', 'REO-CUS-', 1, 4),
+  ('transportation_requirement', 'REO-TR-', 1, 4)
 ON DUPLICATE KEY UPDATE prefix = VALUES(prefix);
 
 -- -----------------------------------------------------
@@ -71,10 +72,18 @@ CREATE TABLE IF NOT EXISTS prospects (
   mobile VARCHAR(20) NOT NULL,
   email VARCHAR(150) DEFAULT NULL,
   business_type VARCHAR(100) NOT NULL,
-  industry VARCHAR(100) DEFAULT NULL,
+  industry VARCHAR(120) DEFAULT NULL,
+  region VARCHAR(100) DEFAULT NULL,
+  pincode VARCHAR(20) DEFAULT NULL,
   city VARCHAR(100) DEFAULT NULL,
   service_required VARCHAR(100) NOT NULL,
-  temperature_requirement VARCHAR(50) NOT NULL,
+  transportation_type VARCHAR(100) DEFAULT NULL,
+  storage_type VARCHAR(120) DEFAULT NULL,
+  service_file_name VARCHAR(255) DEFAULT NULL,
+  service_file_path VARCHAR(500) DEFAULT NULL,
+  service_file_size INT UNSIGNED DEFAULT NULL,
+  service_file_mime VARCHAR(120) DEFAULT NULL,
+  temperature_requirement VARCHAR(120) NOT NULL,
   vehicle_type VARCHAR(50) DEFAULT NULL,
   vehicle_capacity VARCHAR(50) DEFAULT NULL,
   vehicle_qty INT UNSIGNED DEFAULT NULL,
@@ -83,23 +92,10 @@ CREATE TABLE IF NOT EXISTS prospects (
   lead_source VARCHAR(100) NOT NULL,
   salesperson_id INT UNSIGNED NOT NULL,
   salesperson_name VARCHAR(150) NOT NULL,
-  pipeline_stage ENUM(
-    'New Prospect',
-    'Calling',
-    'Meeting',
-    'Proposal Sent',
-    'Negotiation',
-    'Commercial Sent',
-    'Commercial Approved',
-    'Onboarding',
-    'Customer Activated',
-    'Lost',
-    'On Hold',
-    'Cancelled'
-  ) NOT NULL DEFAULT 'New Prospect',
-  next_followup_date DATE DEFAULT NULL,
+  pipeline_stage VARCHAR(50) NOT NULL DEFAULT 'Open',
+  next_progression_date DATE DEFAULT NULL,
   remarks TEXT DEFAULT NULL,
-  status ENUM('Active','Inactive') NOT NULL DEFAULT 'Active',
+  status VARCHAR(50) NOT NULL DEFAULT 'Open',
   created_by INT UNSIGNED NOT NULL,
   updated_by INT UNSIGNED DEFAULT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -107,9 +103,10 @@ CREATE TABLE IF NOT EXISTS prospects (
   UNIQUE KEY uq_prospects_prospect_id (prospect_id),
   KEY idx_prospects_company (company_name),
   KEY idx_prospects_stage (pipeline_stage),
+  KEY idx_prospects_status (status),
   KEY idx_prospects_salesperson (salesperson_id),
   KEY idx_prospects_mobile (mobile),
-  KEY idx_prospects_followup (next_followup_date),
+  KEY idx_prospects_progression (next_progression_date),
   CONSTRAINT fk_prospects_salesperson FOREIGN KEY (salesperson_id) REFERENCES users(id),
   CONSTRAINT fk_prospects_created_by FOREIGN KEY (created_by) REFERENCES users(id)
 ) ENGINE=InnoDB;
@@ -146,30 +143,30 @@ CREATE TABLE IF NOT EXISTS prospect_stage_history (
 ) ENGINE=InnoDB;
 
 -- -----------------------------------------------------
--- Follow-ups (Phase 2)
+-- Lead Progression (Phase 2)
 -- -----------------------------------------------------
-CREATE TABLE IF NOT EXISTS followups (
+CREATE TABLE IF NOT EXISTS lead_progressions (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   prospect_pk INT UNSIGNED NOT NULL,
   prospect_id VARCHAR(30) NOT NULL,
   company_name VARCHAR(200) NOT NULL,
   contact_person VARCHAR(150) NOT NULL,
-  followup_date DATE NOT NULL,
+  progression_date DATE NOT NULL,
   interaction_type VARCHAR(100) NOT NULL,
   discussion_summary TEXT DEFAULT NULL,
-  next_followup_date DATE DEFAULT NULL,
+  next_progression_date DATE DEFAULT NULL,
   remarks TEXT DEFAULT NULL,
-  status ENUM('Open','Completed','Cancelled') NOT NULL DEFAULT 'Open',
+  status VARCHAR(30) NOT NULL DEFAULT 'Open',
   created_by INT UNSIGNED NOT NULL,
   created_by_name VARCHAR(150) NOT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
-  KEY idx_followups_prospect (prospect_pk),
-  KEY idx_followups_date (followup_date),
-  KEY idx_followups_status (status),
-  KEY idx_followups_next (next_followup_date),
-  CONSTRAINT fk_followups_prospect FOREIGN KEY (prospect_pk) REFERENCES prospects(id) ON DELETE CASCADE,
-  CONSTRAINT fk_followups_created_by FOREIGN KEY (created_by) REFERENCES users(id)
+  KEY idx_lead_prog_prospect (prospect_pk),
+  KEY idx_lead_prog_date (progression_date),
+  KEY idx_lead_prog_status (status),
+  KEY idx_lead_prog_next (next_progression_date),
+  CONSTRAINT fk_lead_prog_prospect FOREIGN KEY (prospect_pk) REFERENCES prospects(id) ON DELETE CASCADE,
+  CONSTRAINT fk_lead_prog_created_by FOREIGN KEY (created_by) REFERENCES users(id)
 ) ENGINE=InnoDB;
 
 -- -----------------------------------------------------
@@ -202,14 +199,24 @@ CREATE TABLE IF NOT EXISTS onboarding (
   mobile VARCHAR(20) NOT NULL,
   email VARCHAR(150) DEFAULT NULL,
   registered_address TEXT DEFAULT NULL,
+  customer_type VARCHAR(50) DEFAULT NULL,
+  customer_type_remark VARCHAR(250) DEFAULT NULL,
   billing_request VARCHAR(50) DEFAULT NULL,
+  pod_requirement VARCHAR(50) DEFAULT NULL,
+  invoice_requirement VARCHAR(50) DEFAULT NULL,
   billing_remark VARCHAR(250) DEFAULT NULL,
   billing_address TEXT DEFAULT NULL,
   operating_address TEXT DEFAULT NULL,
   gstin VARCHAR(20) DEFAULT NULL,
   pan VARCHAR(20) DEFAULT NULL,
   service_required VARCHAR(100) NOT NULL,
-  temperature_requirement VARCHAR(50) NOT NULL,
+  transportation_type VARCHAR(100) DEFAULT NULL,
+  storage_type VARCHAR(120) DEFAULT NULL,
+  service_file_name VARCHAR(255) DEFAULT NULL,
+  service_file_path VARCHAR(500) DEFAULT NULL,
+  service_file_size INT UNSIGNED DEFAULT NULL,
+  service_file_mime VARCHAR(120) DEFAULT NULL,
+  temperature_requirement VARCHAR(120) NOT NULL,
   vehicle_requirement VARCHAR(50) DEFAULT NULL,
   storage_requirement VARCHAR(50) DEFAULT NULL,
   origin VARCHAR(200) DEFAULT NULL,
@@ -289,7 +296,7 @@ CREATE TABLE IF NOT EXISTS customers (
   billing_address TEXT DEFAULT NULL,
   operating_location TEXT DEFAULT NULL,
   services VARCHAR(200) DEFAULT NULL,
-  temperature_requirement VARCHAR(50) DEFAULT NULL,
+  temperature_requirement VARCHAR(120) DEFAULT NULL,
   commercial_details VARCHAR(255) DEFAULT NULL,
   payment_terms VARCHAR(100) DEFAULT NULL,
   credit_limit DECIMAL(14,2) DEFAULT NULL,
@@ -316,6 +323,43 @@ CREATE TABLE IF NOT EXISTS customers (
 
 -- ReeferON CRM - Phase 6: Notifications
 USE crm;
+
+CREATE TABLE IF NOT EXISTS transportation_requirements (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  prospect_pk INT UNSIGNED NOT NULL,
+  requirement_id VARCHAR(30) NOT NULL,
+  customer_name VARCHAR(200) NOT NULL,
+  vehicle_type VARCHAR(100) NOT NULL,
+  temperature_type VARCHAR(120) NOT NULL,
+  requirement_type VARCHAR(100) NOT NULL,
+  vehicle_quantity INT UNSIGNED NOT NULL DEFAULT 1,
+  vehicle_capacity VARCHAR(50) DEFAULT NULL,
+  capacity_unit VARCHAR(10) DEFAULT NULL,
+  pickup_location VARCHAR(250) NOT NULL,
+  delivery_location VARCHAR(250) NOT NULL,
+  route_type VARCHAR(50) DEFAULT NULL,
+  distance_km DECIMAL(10,2) DEFAULT NULL,
+  trip_frequency VARCHAR(50) NOT NULL,
+  estimated_trips_month INT UNSIGNED DEFAULT NULL,
+  operating_hours VARCHAR(100) DEFAULT NULL,
+  reporting_time VARCHAR(50) DEFAULT NULL,
+  temperature_range VARCHAR(100) DEFAULT NULL,
+  gps_tracking VARCHAR(10) DEFAULT NULL,
+  expected_start_date DATE DEFAULT NULL,
+  contract_duration VARCHAR(50) DEFAULT NULL,
+  expected_monthly_value DECIMAL(14,2) DEFAULT NULL,
+  special_requirements TEXT DEFAULT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'Draft',
+  sort_order INT UNSIGNED NOT NULL DEFAULT 0,
+  created_by INT UNSIGNED NOT NULL,
+  updated_by INT UNSIGNED DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_tr_requirement_id (requirement_id),
+  KEY idx_tr_prospect (prospect_pk),
+  KEY idx_tr_status (status),
+  CONSTRAINT fk_tr_prospect FOREIGN KEY (prospect_pk) REFERENCES prospects(id)
+) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS notifications (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

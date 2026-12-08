@@ -3,7 +3,7 @@
  * Notifications list
  *
  * Simple inbox for CRM events (unread / all). Prev / Next pages.
- * Follow-up and approval counts stay on the Dashboard — not repeated here.
+ * Lead Progression and approval counts stay on the Dashboard — not repeated here.
  */
 $pageTitle = 'Notifications';
 $currentPage = 'notifications';
@@ -77,7 +77,7 @@ require_once __DIR__ . '/../../includes/header.php';
     <h2>Notifications</h2>
     <p class="step-note">
         Important CRM events only (stage change, submit, reject, customer code, etc.).
-        Today’s follow-ups / pending approvals are on the <strong>Dashboard</strong> — not repeated here.
+        Today’s lead progression / pending approvals are on the <strong>Dashboard</strong> — not repeated here.
     </p>
 
     <div class="toolbar">

@@ -8,7 +8,7 @@
  * - Salesperson-wise active leads
  * - Recently created customers
  *
- * Follow-up / approval counts live here (not a separate Live Alerts page).
+ * Lead Progression / approval counts live here (not a separate Live Alerts page).
  */
 $pageTitle = 'Dashboard';
 $currentPage = 'dashboard';
@@ -24,7 +24,6 @@ $counts = [
     'active_customers' => 0,
     'lost' => 0,
     'fu_today' => 0,
-    'fu_overdue' => 0,
     'pending_approvals' => 0,
 ];
 $bySales = [];
@@ -35,27 +34,25 @@ $searchResults = null;
 try {
     $pdo = db();
 
+    ensure_prospect_status_schema();
     // --- Count cards ---
-    $counts['total'] = (int) $pdo->query("SELECT COUNT(*) FROM prospects WHERE status = 'Active'")->fetchColumn();
-    $counts['new'] = (int) $pdo->query("SELECT COUNT(*) FROM prospects WHERE pipeline_stage = 'New Prospect' AND status = 'Active'")->fetchColumn();
+    $counts['total'] = (int) $pdo->query("SELECT COUNT(*) FROM prospects WHERE status <> 'Inactive'")->fetchColumn();
+    $counts['new'] = (int) $pdo->query("SELECT COUNT(*) FROM prospects WHERE status = 'Open'")->fetchColumn();
     $counts['active_pipeline'] = (int) $pdo->query(
         "SELECT COUNT(*) FROM prospects
-         WHERE status = 'Active'
-           AND pipeline_stage NOT IN ('Lost','On Hold','Cancelled','Customer Activated')"
+         WHERE status IN ('Open','Completed')"
     )->fetchColumn();
     $counts['commercial_approved'] = (int) $pdo->query(
-        "SELECT COUNT(*) FROM prospects WHERE pipeline_stage = 'Commercial Approved' AND status = 'Active'"
+        "SELECT COUNT(*) FROM prospects WHERE status = 'Completed'"
     )->fetchColumn();
     $counts['onboarding_pending'] = (int) $pdo->query(
         "SELECT COUNT(*) FROM onboarding WHERE overall_status IN ('Draft','Submitted','In Approval','Rejected')"
     )->fetchColumn();
     $counts['active_customers'] = (int) $pdo->query("SELECT COUNT(*) FROM customers WHERE status = 'Active'")->fetchColumn();
-    $counts['lost'] = (int) $pdo->query("SELECT COUNT(*) FROM prospects WHERE pipeline_stage = 'Lost'")->fetchColumn();
+    $counts['lost'] = (int) $pdo->query("SELECT COUNT(*) FROM prospects WHERE status = 'Lost'")->fetchColumn();
+    ensure_lead_progression_schema();
     $counts['fu_today'] = (int) $pdo->query(
-        "SELECT COUNT(*) FROM followups WHERE status = 'Open' AND followup_date = CURDATE()"
-    )->fetchColumn();
-    $counts['fu_overdue'] = (int) $pdo->query(
-        "SELECT COUNT(*) FROM followups WHERE status = 'Open' AND followup_date < CURDATE()"
+        "SELECT COUNT(*) FROM lead_progressions WHERE status = 'Open' AND progression_date = CURDATE()"
     )->fetchColumn();
     $counts['pending_approvals'] = (int) $pdo->query(
         "SELECT COUNT(*) FROM onboarding_approvals a
@@ -67,7 +64,7 @@ try {
     // Top salespeople by active prospect count
     $bySales = $pdo->query(
         "SELECT salesperson_name, COUNT(*) AS cnt
-         FROM prospects WHERE status = 'Active'
+         FROM prospects WHERE status <> 'Inactive'
          GROUP BY salesperson_name ORDER BY cnt DESC LIMIT 10"
     )->fetchAll();
 
@@ -118,15 +115,15 @@ require_once __DIR__ . '/includes/header.php';
         <div class="empty">No matches.</div>
     <?php else: ?>
         <?php if ($searchResults['prospects']): ?>
-            <h3>Prospects</h3>
+            <h3>All Prospects</h3>
             <table class="data">
-                <tr><th>ID</th><th>Company</th><th>Contact</th><th>Stage</th><th></th></tr>
+                <tr><th>ID</th><th>Company</th><th>Contact</th><th>Status</th><th></th></tr>
                 <?php foreach ($searchResults['prospects'] as $r): ?>
                     <tr>
                         <td><?= e($r['prospect_id']) ?></td>
                         <td><?= e($r['company_name']) ?></td>
                         <td><?= e($r['contact_person']) ?></td>
-                        <td><?= e($r['pipeline_stage']) ?></td>
+                        <td><?= e($r['status']) ?></td>
                         <td><a href="<?= e(base_url('modules/prospects/view.php?id=' . $r['id'])) ?>">Open</a></td>
                     </tr>
                 <?php endforeach; ?>
@@ -168,23 +165,23 @@ require_once __DIR__ . '/includes/header.php';
 
 <div class="card">
     <h2>Management Summary</h2>
-    <p class="step-note"><strong>Live counts</strong> from MySQL. Flow: Prospect → Commercial Approved → Onboarding → Admin Approval → Customer Code → Customer Master.</p>
+    <p class="step-note"><strong>Live counts</strong> from MySQL. Flow: Prospect → Completed → Onboarding → Admin Approval → Customer Code → Customer Master.</p>
     <div class="stat-grid">
         <a class="stat" href="<?= e(base_url('modules/prospects/index.php')) ?>">
             <div class="stat-n"><?= (int) $counts['total'] ?></div>
             <div class="stat-l">Total Prospects</div>
         </a>
-        <a class="stat" href="<?= e(base_url('modules/prospects/index.php?stage=' . rawurlencode('New Prospect'))) ?>">
+        <a class="stat" href="<?= e(base_url('modules/prospects/index.php?status=' . rawurlencode('Open'))) ?>">
             <div class="stat-n"><?= (int) $counts['new'] ?></div>
-            <div class="stat-l">New Leads</div>
+            <div class="stat-l">Open</div>
         </a>
         <a class="stat" href="<?= e(base_url('modules/prospects/index.php')) ?>">
             <div class="stat-n"><?= (int) $counts['active_pipeline'] ?></div>
             <div class="stat-l">Active Pipeline</div>
         </a>
-        <a class="stat" href="<?= e(base_url('modules/prospects/index.php?stage=' . rawurlencode('Commercial Approved'))) ?>">
+        <a class="stat" href="<?= e(base_url('modules/prospects/index.php?status=' . rawurlencode('Completed'))) ?>">
             <div class="stat-n"><?= (int) $counts['commercial_approved'] ?></div>
-            <div class="stat-l">Commercial Approved</div>
+            <div class="stat-l">Completed</div>
         </a>
         <a class="stat" href="<?= e(base_url('modules/onboarding/index.php')) ?>">
             <div class="stat-n"><?= (int) $counts['onboarding_pending'] ?></div>
@@ -198,17 +195,13 @@ require_once __DIR__ . '/includes/header.php';
             <div class="stat-n"><?= (int) $counts['active_customers'] ?></div>
             <div class="stat-l">Active Customers</div>
         </a>
-        <a class="stat" href="<?= e(base_url('modules/prospects/index.php?stage=Lost')) ?>">
+        <a class="stat" href="<?= e(base_url('modules/prospects/index.php?status=Lost')) ?>">
             <div class="stat-n"><?= (int) $counts['lost'] ?></div>
             <div class="stat-l">Lost Leads</div>
         </a>
-        <a class="stat" href="<?= e(base_url('modules/followups/index.php?tab=today')) ?>">
+        <a class="stat" href="<?= e(base_url('modules/lead_progression/index.php?tab=today')) ?>">
             <div class="stat-n"><?= (int) $counts['fu_today'] ?></div>
-            <div class="stat-l">Follow-ups Today</div>
-        </a>
-        <a class="stat" href="<?= e(base_url('modules/followups/index.php?tab=overdue')) ?>">
-            <div class="stat-n"><?= (int) $counts['fu_overdue'] ?></div>
-            <div class="stat-l">Overdue Follow-ups</div>
+            <div class="stat-l">Lead Progression Today</div>
         </a>
     </div>
 </div>
@@ -241,7 +234,7 @@ require_once __DIR__ . '/includes/header.php';
                 <tr>
                     <td><?= e($r['customer_code']) ?></td>
                     <td><?= e($r['customer_name']) ?></td>
-                    <td><span class="badge"><?= e($r['status']) ?></span></td>
+                    <td><?= status_badge($r['status']) ?></td>
                     <td><?= e($r['created_at']) ?></td>
                     <td><a href="<?= e(base_url('modules/customers/view.php?id=' . $r['id'])) ?>">Open</a></td>
                 </tr>

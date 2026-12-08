@@ -52,7 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $phoneErr = phone_error($form['mobile'], true);
     if ($phoneErr) $errors[] = $phoneErr;
     $form['business_type'] = sanitize_option_value($form['business_type']);
-    $form['temperature_requirement'] = sanitize_option_value($form['temperature_requirement'], 50);
+    $form['temperature_requirement'] = sanitize_option_value($form['temperature_requirement'], 120);
     foreach ([
         option_value_error($form['business_type'], business_types(), 'Business Type', true, null, 'business_type'),
         option_value_error($form['temperature_requirement'], temperature_options(), 'Temperature', false, null, 'temperature_requirement'),

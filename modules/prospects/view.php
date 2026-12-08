@@ -2,13 +2,19 @@
 /**
  * View prospect
  *
- * Lead summary with stage history, follow-ups, and onboarding links.
- * Toolbar: Edit, Change Stage, Follow-up, Inactive / Active (if allowed).
+ * Lead summary with stage history, lead progression, and onboarding links.
+ * Toolbar: Edit, Change Status, Lead Progression, Inactive / Active (if allowed).
  */
 $pageTitle = 'View Prospect';
 $currentPage = 'prospects';
 require_once __DIR__ . '/../../includes/functions.php';
 require_perm('prospects.view');
+ensure_prospect_location_schema();
+ensure_prospect_status_schema();
+ensure_transportation_type_schema();
+ensure_service_requirement_file_schema();
+ensure_transportation_requirements_schema();
+ensure_storage_requirements_schema();
 
 $id = (int) ($_GET['id'] ?? 0);
 $stmt = db()->prepare('SELECT * FROM prospects WHERE id = ?');
@@ -20,8 +26,6 @@ if (!$p) {
     redirect(base_url('modules/prospects/index.php'));
 }
 
-$vehicles = load_prospect_vehicles($id);
-
 $histStmt = db()->prepare(
     'SELECT * FROM prospect_stage_history WHERE prospect_pk = ? ORDER BY id DESC'
 );
@@ -29,10 +33,10 @@ $histStmt->execute([$id]);
 $history = $histStmt->fetchAll();
 
 $fuStmt = db()->prepare(
-    'SELECT * FROM followups WHERE prospect_pk = ? ORDER BY followup_date DESC, id DESC LIMIT 20'
+    'SELECT * FROM lead_progressions WHERE prospect_pk = ? ORDER BY progression_date DESC, id DESC LIMIT 20'
 );
 $fuStmt->execute([$id]);
-$followups = $fuStmt->fetchAll();
+$leadProgressions = $fuStmt->fetchAll();
 
 $onb = null;
 try {
@@ -51,13 +55,27 @@ require_once __DIR__ . '/../../includes/header.php';
     <?php if (can('prospects.edit')): ?>
         <a class="btn" href="<?= e(base_url('modules/prospects/edit.php?id=' . $p['id'])) ?>">Edit</a>
     <?php endif; ?>
-    <?php if (can('prospects.stage')): ?>
-        <a class="btn" href="<?= e(base_url('modules/prospects/stage.php?id=' . $p['id'])) ?>">Change Stage</a>
+    <?php if (can('prospects.stage') && $p['status'] !== 'Inactive'): ?>
+        <a class="btn" href="<?= e(base_url('modules/prospects/stage.php?id=' . $p['id'])) ?>">Change Status</a>
     <?php endif; ?>
-    <?php if (can('followups.create')): ?>
-        <a class="btn" href="<?= e(base_url('modules/followups/create.php?prospect_id=' . $p['id'])) ?>">Add Follow-up</a>
+    <?php if (can('lead_progression.create')): ?>
+        <a class="btn" href="<?= e(base_url('modules/lead_progression/create.php?prospect_id=' . $p['id'])) ?>">Add Lead Progression</a>
     <?php endif; ?>
-    <?php if ($p['pipeline_stage'] === 'Commercial Approved' && !$onb && can('onboarding.edit')): ?>
+    <?php if (($p['service_required'] ?? '') === 'Transportation' && can('prospects.edit')): ?>
+        <a class="btn btn-secondary" href="<?= e(base_url('modules/transportation_requirements/template.php')) ?>">Download Template</a>
+        <a class="btn" href="<?= e(base_url('modules/transportation_requirements/form.php?prospect_id=' . $p['id'])) ?>">Transportation Requirements</a>
+    <?php endif; ?>
+    <?php if (($p['service_required'] ?? '') === 'Storage' && can('prospects.edit')): ?>
+        <a class="btn btn-secondary" href="<?= e(base_url('modules/storage_requirements/template.php')) ?>">Download Template</a>
+        <a class="btn" href="<?= e(base_url('modules/storage_requirements/form.php?prospect_id=' . $p['id'])) ?>">Storage Requirements</a>
+    <?php endif; ?>
+    <?php
+    $svc = (string) ($p['service_required'] ?? '');
+    if ($svc !== '' && !in_array($svc, ['Transportation', 'Storage'], true) && service_requirement_template_file($svc) !== null):
+    ?>
+        <a class="btn btn-secondary" href="<?= e(service_requirement_template_url($svc)) ?>">Download Template</a>
+    <?php endif; ?>
+    <?php if (in_array($p['status'], ['Completed', 'Commercial Approved'], true) && !$onb && can('onboarding.edit')): ?>
         <a class="btn" href="<?= e(base_url('modules/onboarding/initiate.php?prospect_id=' . $p['id'])) ?>">Initiate Customer Onboarding</a>
     <?php elseif ($onb && can('onboarding.view')): ?>
         <a class="btn" href="<?= e(base_url('modules/onboarding/view.php?id=' . $onb['id'])) ?>">Open Onboarding (<?= e($onb['onboarding_id']) ?>)</a>
@@ -70,9 +88,9 @@ require_once __DIR__ . '/../../includes/header.php';
     <a class="btn btn-secondary btn-back-list" href="<?= e(base_url('modules/prospects/index.php')) ?>">Back to List</a>
 </div>
 
-<?php if ($p['pipeline_stage'] === 'Commercial Approved' && !$onb): ?>
+<?php if (in_array($p['status'], ['Completed', 'Commercial Approved'], true) && !$onb): ?>
     <div class="alert alert-success">
-        Commercial Approved — click <strong>Initiate Customer Onboarding</strong> to copy this prospect into onboarding.
+        Status <strong><?= e($p['status']) ?></strong> — click <strong>Initiate Customer Onboarding</strong> to copy this prospect into onboarding.
     </div>
 <?php elseif ($onb): ?>
     <div class="alert alert-success">
@@ -82,7 +100,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
 <div class="card">
     <h2>Prospect Details</h2>
-    <p class="step-note"><strong>Lead summary:</strong> After reviewing details → use <em>Change Stage</em> for the pipeline → <em>Add Follow-up</em> for calls/meetings. When stage is <strong>Commercial Approved</strong>, you can start Onboarding.</p>
+    <p class="step-note"><strong>Lead summary:</strong> After reviewing details → use <em>Change Status</em> (Open / Completed / Hold / Lost) → <em>Add Lead Progression</em> for calls/meetings. When status is <strong>Completed</strong>, you can start Onboarding.</p>
     <dl class="dl-grid">
         <dt>Prospect ID</dt><dd><?= e($p['prospect_id']) ?></dd>
         <dt>Lead Creation Date</dt><dd><?= e($p['lead_creation_date']) ?></dd>
@@ -93,30 +111,32 @@ require_once __DIR__ . '/../../includes/header.php';
         <dt>Email</dt><dd><?= e($p['email'] ?? '-') ?></dd>
         <dt>Business Type</dt><dd><?= e($p['business_type']) ?></dd>
         <dt>Industry</dt><dd><?= e($p['industry'] ?? '-') ?></dd>
+        <dt>Region</dt><dd><?= e($p['region'] ?? '-') ?></dd>
+        <dt>Pincode</dt><dd><?= e($p['pincode'] ?? '-') ?></dd>
         <dt>City</dt><dd><?= e($p['city'] ?? '-') ?></dd>
-        <dt>Service Required</dt><dd><?= e($p['service_required']) ?></dd>
+        <dt>Service Requirement</dt><dd><?= e($p['service_required']) ?></dd>
+        <?php if (($p['service_required'] ?? '') === 'Transportation'): ?>
+            <dt>Transportation Type</dt><dd><?= e($p['transportation_type'] ?? '-') ?></dd>
+        <?php endif; ?>
+        <?php if (($p['service_required'] ?? '') === 'Storage'): ?>
+            <dt>Storage &amp; Temperature</dt><dd><?= e($p['storage_type'] ?? '-') ?></dd>
+        <?php endif; ?>
+        <dt>Service File</dt>
+        <dd>
+            <?php if (!empty($p['service_file_path'])): ?>
+                <a href="<?= e(base_url('modules/prospects/download_service_file.php?path=' . rawurlencode((string) $p['service_file_path']))) ?>">
+                    <?= e($p['service_file_name'] ?? 'Download') ?>
+                </a>
+            <?php else: ?>
+                -
+            <?php endif; ?>
+        </dd>
         <dt>Temperature</dt><dd><?= e($p['temperature_requirement']) ?></dd>
-    </dl>
-    <h3 class="form-section">Vehicle</h3>
-    <?php if (!$vehicles): ?>
-        <p class="muted">No vehicles added.</p>
-    <?php else: ?>
-        <dl class="dl-grid">
-            <?php foreach ($vehicles as $vehicle): ?>
-                <dt>Vehicle Type</dt><dd><?= e($vehicle['vehicle_type'] ?? '-') ?></dd>
-                <dt>Capacity</dt><dd><?= e($vehicle['vehicle_capacity'] ?? '-') ?></dd>
-                <dt>Qty</dt><dd><?= e($vehicle['vehicle_qty'] ?? '-') ?></dd>
-                <dt>Added by</dt><dd><?= e($vehicle['added_by_name'] ?? '-') ?></dd>
-            <?php endforeach; ?>
-        </dl>
-    <?php endif; ?>
-    <dl class="dl-grid">
         <dt>Est. Monthly Business</dt><dd><?= e(format_money($p['estimated_monthly_business'])) ?></dd>
         <dt>Lead Source</dt><dd><?= e($p['lead_source']) ?></dd>
         <dt>Salesperson</dt><dd><?= e($p['salesperson_name']) ?></dd>
-        <dt>Pipeline Stage</dt><dd><span class="badge"><?= e($p['pipeline_stage']) ?></span></dd>
-        <dt>Next Follow-up</dt><dd><?= e($p['next_followup_date'] ?? '-') ?></dd>
-        <dt>Status</dt><dd><?= e($p['status']) ?></dd>
+        <dt>Status</dt><dd><?= status_badge($p['status']) ?></dd>
+        <dt>Next Progression</dt><dd><?= e($p['next_progression_date'] ?? '-') ?></dd>
         <dt>Requirement Details</dt><dd><?= nl2br(e($p['requirement_details'] ?? '-')) ?></dd>
         <dt>Remarks</dt><dd><?= nl2br(e($p['remarks'] ?? '-')) ?></dd>
         <dt>Created At</dt><dd><?= e($p['created_at']) ?></dd>
@@ -124,10 +144,100 @@ require_once __DIR__ . '/../../includes/header.php';
     </dl>
 </div>
 
+<?php if (($p['service_required'] ?? '') === 'Transportation'): ?>
+    <?php $trRows = tr_rows_for_prospect((int) $p['id']); ?>
+    <div class="card">
+        <h2>Transportation Requirements</h2>
+        <?php if (!$trRows): ?>
+            <div class="empty">
+                No requirements yet.
+                <?php if (can('prospects.edit')): ?>
+                    <a href="<?= e(base_url('modules/transportation_requirements/form.php?prospect_id=' . $p['id'])) ?>">Add Transportation Requirements</a>
+                <?php endif; ?>
+            </div>
+        <?php else: ?>
+            <table class="data">
+                <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Vehicle</th>
+                    <th>Type</th>
+                    <th>Pickup → Delivery</th>
+                    <th>Frequency</th>
+                    <th>Status</th>
+                </tr>
+                </thead>
+                <tbody>
+                <?php foreach ($trRows as $tr): ?>
+                    <tr>
+                        <td><?= e($tr['requirement_id']) ?></td>
+                        <td><?= e($tr['vehicle_type']) ?> × <?= e((string) $tr['vehicle_quantity']) ?></td>
+                        <td><?= e($tr['requirement_type']) ?></td>
+                        <td><?= e($tr['pickup_location']) ?> → <?= e($tr['delivery_location']) ?></td>
+                        <td><?= e($tr['trip_frequency']) ?></td>
+                        <td><?= status_badge($tr['status']) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+            <?php if (can('prospects.edit')): ?>
+                <p style="margin-top:10px">
+                    <a class="btn btn-secondary" href="<?= e(base_url('modules/transportation_requirements/form.php?prospect_id=' . $p['id'])) ?>">Edit Requirements</a>
+                </p>
+            <?php endif; ?>
+        <?php endif; ?>
+    </div>
+<?php endif; ?>
+
+<?php if (($p['service_required'] ?? '') === 'Storage'): ?>
+    <?php $srRows = sr_rows_for_prospect((int) $p['id']); ?>
+    <div class="card">
+        <h2>Storage / Warehousing Requirements</h2>
+        <?php if (!$srRows): ?>
+            <div class="empty">
+                No requirements yet.
+                <?php if (can('prospects.edit')): ?>
+                    <a href="<?= e(base_url('modules/storage_requirements/form.php?prospect_id=' . $p['id'])) ?>">Add Storage Requirements</a>
+                <?php endif; ?>
+            </div>
+        <?php else: ?>
+            <table class="data">
+                <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Storage Type</th>
+                    <th>Requirement Type</th>
+                    <th>Location</th>
+                    <th>Capacity</th>
+                    <th>Status</th>
+                </tr>
+                </thead>
+                <tbody>
+                <?php foreach ($srRows as $sr): ?>
+                    <tr>
+                        <td><?= e($sr['requirement_id']) ?></td>
+                        <td><?= e($sr['storage_type']) ?></td>
+                        <td><?= e($sr['requirement_type']) ?></td>
+                        <td><?= e($sr['location_city']) ?></td>
+                        <td><?= e((string) $sr['required_capacity']) ?> <?= e((string) $sr['capacity_unit']) ?></td>
+                        <td><?= status_badge($sr['status']) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+            <?php if (can('prospects.edit')): ?>
+                <p style="margin-top:10px">
+                    <a class="btn btn-secondary" href="<?= e(base_url('modules/storage_requirements/form.php?prospect_id=' . $p['id'])) ?>">Edit Requirements</a>
+                </p>
+            <?php endif; ?>
+        <?php endif; ?>
+    </div>
+<?php endif; ?>
+
 <div class="card">
-    <h2>Follow-ups</h2>
-    <?php if (!$followups): ?>
-        <div class="empty">No follow-ups yet. <a href="<?= e(base_url('modules/followups/create.php?prospect_id=' . $p['id'])) ?>">Add one</a>.</div>
+    <h2>Lead Progression</h2>
+    <?php if (!$leadProgressions): ?>
+        <div class="empty">No lead progression yet. <a href="<?= e(base_url('modules/lead_progression/create.php?prospect_id=' . $p['id'])) ?>">Add one</a>.</div>
     <?php else: ?>
         <table class="data">
             <thead>
@@ -141,13 +251,13 @@ require_once __DIR__ . '/../../includes/header.php';
             </tr>
             </thead>
             <tbody>
-            <?php foreach ($followups as $f): ?>
+            <?php foreach ($leadProgressions as $f): ?>
                 <tr>
-                    <td><?= e($f['followup_date']) ?></td>
+                    <td><?= e($f['progression_date']) ?></td>
                     <td><?= e($f['interaction_type']) ?></td>
                     <td><?= e($f['discussion_summary'] ?? '-') ?></td>
-                    <td><?= e($f['next_followup_date'] ?? '-') ?></td>
-                    <td><span class="badge"><?= e($f['status']) ?></span></td>
+                    <td><?= e($f['next_progression_date'] ?? '-') ?></td>
+                    <td><?= status_badge($f['status']) ?></td>
                     <td><?= e($f['created_by_name']) ?></td>
                 </tr>
             <?php endforeach; ?>
@@ -157,7 +267,7 @@ require_once __DIR__ . '/../../includes/header.php';
 </div>
 
 <div class="card">
-    <h2>Stage History</h2>
+    <h2>Status History</h2>
     <?php if (!$history): ?>
         <div class="empty">No history yet.</div>
     <?php else: ?>

@@ -15,6 +15,7 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
 require_once __DIR__ . '/functions.php';
 
 ensure_auth_schema();
+ensure_lead_progression_schema();
 // Most pages need login. Set $skipAuth = true before include to skip (rare).
 if (empty($skipAuth)) {
     require_login();
@@ -62,13 +63,13 @@ $user = current_user();
                 <a class="<?= $currentPage === 'dashboard' ? 'active' : '' ?>" href="<?= e(base_url('index.php')) ?>">Dashboard</a>
             <?php endif; ?>
             <?php if (can('prospects.view')): ?>
-                <a class="<?= $currentPage === 'prospects' ? 'active' : '' ?>" href="<?= e(base_url('modules/prospects/index.php')) ?>">Prospects</a>
+                <a class="<?= $currentPage === 'prospects' ? 'active' : '' ?>" href="<?= e(base_url('modules/prospects/index.php')) ?>">All Prospects</a>
             <?php endif; ?>
             <?php if (can('prospects.create')): ?>
                 <a class="<?= $currentPage === 'prospect_create' ? 'active' : '' ?>" href="<?= e(base_url('modules/prospects/create.php')) ?>">New Prospect</a>
             <?php endif; ?>
-            <?php if (can('followups.view')): ?>
-                <a class="<?= $currentPage === 'followups' ? 'active' : '' ?>" href="<?= e(base_url('modules/followups/index.php')) ?>">Follow-ups</a>
+            <?php if (can('lead_progression.view')): ?>
+                <a class="<?= $currentPage === 'lead_progression' ? 'active' : '' ?>" href="<?= e(base_url('modules/lead_progression/index.php')) ?>">Lead Progression</a>
             <?php endif; ?>
             <?php if (can('onboarding.view')): ?>
                 <a class="<?= $currentPage === 'onboarding' ? 'active' : '' ?>" href="<?= e(base_url('modules/onboarding/index.php')) ?>">Onboarding</a>
