@@ -119,7 +119,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
 <div class="card">
     <h2>Onboarding List</h2>
-    <p class="step-note"><strong>Step 3 – Onboarding list:</strong> Only leads that have started onboarding appear here. To start a new one: open the Prospect → set status to <strong>Completed</strong> → click <em>Initiate Customer Onboarding</em>.</p>
+    <p class="step-note"><strong>Onboarding list:</strong> Prospects move here when status is set to <strong>Completed</strong>. Next: Let's Onboard → documents → Submit for Admin Approval.</p>
 
     <?php
     $filterActive = ($status !== '' || $date_from !== '' || $date_to !== '');

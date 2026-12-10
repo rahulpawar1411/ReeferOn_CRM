@@ -2728,11 +2728,109 @@ function clear_onboarding_document(int $docId): void
 // =============================================================================
 
 /**
- * Move a prospect to a new status (Open / Completed / Hold / Lost).
- * Writes history, audit log, and a notification when Completed.
- * pipeline_stage is kept in sync for older reports.
+ * Create onboarding from a Completed prospect (idempotent).
+ * Copies prospect data + pending docs + Admin approval row.
+ *
+ * @return array{id:int,onboarding_id:string}|null
  */
-function change_prospect_status(int $prospectPk, string $toStatus, string $remarks, ?string $nextFollowupDate = null): void
+function ensure_onboarding_for_completed_prospect(int $prospectPk): ?array
+{
+    ensure_transportation_type_schema();
+    ensure_service_requirement_file_schema();
+    ensure_onboarding_customer_type_schema();
+
+    $pdo = db();
+    $exist = $pdo->prepare('SELECT id, onboarding_id FROM onboarding WHERE prospect_pk = ?');
+    $exist->execute([$prospectPk]);
+    $existing = $exist->fetch();
+    if ($existing) {
+        return [
+            'id' => (int) $existing['id'],
+            'onboarding_id' => (string) $existing['onboarding_id'],
+        ];
+    }
+
+    $stmt = $pdo->prepare('SELECT * FROM prospects WHERE id = ?');
+    $stmt->execute([$prospectPk]);
+    $p = $stmt->fetch();
+    if (!$p) {
+        throw new RuntimeException('Prospect not found.');
+    }
+    if (normalize_prospect_status((string) $p['status']) !== 'Completed'
+        && !in_array((string) $p['status'], ['Completed', 'Commercial Approved'], true)
+    ) {
+        return null;
+    }
+
+    $user = current_user();
+    $onboardingId = next_business_id('onboarding');
+
+    $pdo->beginTransaction();
+    try {
+        $ins = $pdo->prepare(
+            "INSERT INTO onboarding (
+                onboarding_id, prospect_pk, prospect_id,
+                customer_name, business_type, contact_person, mobile, email,
+                service_required, transportation_type, storage_type, temperature_requirement,
+                service_file_name, service_file_path, service_file_size, service_file_mime,
+                overall_status, created_by
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Draft', ?)"
+        );
+        $ins->execute([
+            $onboardingId,
+            $p['id'],
+            $p['prospect_id'],
+            $p['company_name'],
+            $p['business_type'],
+            $p['contact_person'],
+            $p['mobile'],
+            $p['email'],
+            $p['service_required'],
+            $p['transportation_type'] ?? null,
+            $p['storage_type'] ?? null,
+            $p['temperature_requirement'],
+            $p['service_file_name'] ?? null,
+            $p['service_file_path'] ?? null,
+            $p['service_file_size'] ?? null,
+            $p['service_file_mime'] ?? null,
+            $user['id'],
+        ]);
+        $onboardingPk = (int) $pdo->lastInsertId();
+
+        $docIns = $pdo->prepare(
+            "INSERT INTO onboarding_documents (onboarding_pk, doc_type, status) VALUES (?, ?, 'Pending')"
+        );
+        foreach (onboarding_doc_types() as $docType) {
+            $docIns->execute([$onboardingPk, $docType]);
+        }
+
+        $pdo->prepare(
+            "INSERT INTO onboarding_approvals (onboarding_pk, department, status) VALUES (?, 'Admin', 'Pending')"
+        )->execute([$onboardingPk]);
+
+        write_audit('onboarding', $onboardingId, 'CREATE', null, 'Auto from Completed prospect ' . $p['prospect_id']);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+
+    return [
+        'id' => $onboardingPk,
+        'onboarding_id' => $onboardingId,
+    ];
+}
+
+/**
+ * Move a prospect to a new status (Open / Completed / Hold / Lost).
+ * Writes history, audit log. Completed auto-starts Onboarding.
+ * pipeline_stage is kept in sync for older reports.
+ *
+ * @return array{id:int,onboarding_id:string}|null Onboarding created/found when Completed
+ */
+function change_prospect_status(int $prospectPk, string $toStatus, string $remarks, ?string $nextFollowupDate = null): ?array
 {
     ensure_prospect_status_schema();
     $toStatus = normalize_prospect_status($toStatus);
@@ -2743,6 +2841,7 @@ function change_prospect_status(int $prospectPk, string $toStatus, string $remar
     $pdo = db();
     $user = current_user();
     $pdo->beginTransaction();
+    $onboarding = null;
 
     try {
         $stmt = $pdo->prepare('SELECT * FROM prospects WHERE id = ? FOR UPDATE');
@@ -2789,13 +2888,18 @@ function change_prospect_status(int $prospectPk, string $toStatus, string $remar
         $pdo->commit();
 
         if ($fromStatus !== $toStatus && $toStatus === 'Completed') {
+            $onboarding = ensure_onboarding_for_completed_prospect($prospectPk);
+            $link = $onboarding
+                ? base_url('modules/onboarding/edit.php?id=' . $onboarding['id'])
+                : base_url('modules/prospects/view.php?id=' . $prospectPk);
             create_notification(
-                'Ready for Onboarding',
-                'Ready for Onboarding',
-                $p['prospect_id'] . ' – ' . $p['company_name'] . ' ready for onboarding.',
-                base_url('modules/prospects/view.php?id=' . $prospectPk),
-                'prospects',
-                $p['prospect_id']
+                'Moved to Onboarding',
+                'Moved to Onboarding',
+                $p['prospect_id'] . ' – ' . $p['company_name'] . ' moved to onboarding'
+                    . ($onboarding ? ' (' . $onboarding['onboarding_id'] . ')' : '') . '.',
+                $link,
+                'onboarding',
+                $onboarding['onboarding_id'] ?? $p['prospect_id']
             );
         }
     } catch (Throwable $e) {
@@ -2804,6 +2908,8 @@ function change_prospect_status(int $prospectPk, string $toStatus, string $remar
         }
         throw $e;
     }
+
+    return $onboarding;
 }
 
 /** @deprecated Use change_prospect_status(). */

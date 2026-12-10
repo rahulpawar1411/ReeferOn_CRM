@@ -41,7 +41,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!$errors) {
         try {
-            change_prospect_status($id, $toStatus, $remarks, $nextFollowup !== '' ? $nextFollowup : null);
+            $onb = change_prospect_status($id, $toStatus, $remarks, $nextFollowup !== '' ? $nextFollowup : null);
+            if ($toStatus === 'Completed' && $onb) {
+                flash(
+                    'success',
+                    'Status Completed — prospect moved to Onboarding ' . $onb['onboarding_id'] . '. Continue with details.'
+                );
+                redirect(base_url('modules/onboarding/edit.php?id=' . $onb['id']));
+            }
             flash('success', 'Status updated to: ' . $toStatus);
             redirect(base_url('modules/prospects/view.php?id=' . $id));
         } catch (Throwable $e) {
@@ -56,7 +63,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
 <div class="card">
     <h2>Update Prospect Status</h2>
-    <p class="step-note"><strong>Status:</strong> Choose <strong>Open</strong>, <strong>Completed</strong>, <strong>Hold</strong>, or <strong>Lost</strong>. Every change is saved in history. When the deal is ready for paperwork, set <strong>Completed</strong> then use <em>Initiate Customer Onboarding</em>.</p>
+    <p class="step-note"><strong>Simple flow:</strong> <strong>Open</strong> = working lead · <strong>Completed</strong> = move to Onboarding automatically · <strong>Hold</strong> / <strong>Lost</strong> = pause or close. Remarks are saved in history.</p>
     <p>
         <strong><?= e($p['company_name']) ?></strong>
         (<?= e($p['prospect_id']) ?>) —
@@ -98,11 +105,6 @@ require_once __DIR__ . '/../../includes/header.php';
         </div>
     </form>
 
-    <?php if ($currentStatus === 'Completed'): ?>
-        <p class="muted" style="margin-top:12px;">
-            Tip: Use <strong>Initiate Customer Onboarding</strong> on the prospect view.
-        </p>
-    <?php endif; ?>
 </div>
 
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>

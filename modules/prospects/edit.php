@@ -166,6 +166,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             write_audit('prospects', $p['prospect_id'], 'UPDATE', $oldStatus, $status);
 
             $pdo->commit();
+
+            if ($oldStatus !== $status && normalize_prospect_status($status) === 'Completed') {
+                $onb = ensure_onboarding_for_completed_prospect($id);
+                if ($onb) {
+                    flash(
+                        'success',
+                        'Prospect updated & moved to Onboarding ' . $onb['onboarding_id'] . '.',
+                        'edit'
+                    );
+                    redirect(base_url('modules/onboarding/edit.php?id=' . $onb['id']));
+                }
+            }
+
             flash('success', 'Prospect updated: ' . $p['prospect_id'], 'edit');
             redirect(base_url('modules/prospects/view.php?id=' . $id));
         } catch (Throwable $e) {

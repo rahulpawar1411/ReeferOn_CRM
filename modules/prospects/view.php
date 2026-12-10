@@ -75,10 +75,10 @@ require_once __DIR__ . '/../../includes/header.php';
     ?>
         <a class="btn btn-secondary" href="<?= e(service_requirement_template_url($svc)) ?>">Download Template</a>
     <?php endif; ?>
-    <?php if (in_array($p['status'], ['Completed', 'Commercial Approved'], true) && !$onb && can('onboarding.edit')): ?>
-        <a class="btn" href="<?= e(base_url('modules/onboarding/initiate.php?prospect_id=' . $p['id'])) ?>">Initiate Customer Onboarding</a>
-    <?php elseif ($onb && can('onboarding.view')): ?>
+    <?php if ($onb && can('onboarding.view')): ?>
         <a class="btn" href="<?= e(base_url('modules/onboarding/view.php?id=' . $onb['id'])) ?>">Open Onboarding (<?= e($onb['onboarding_id']) ?>)</a>
+    <?php elseif (in_array($p['status'], ['Completed', 'Commercial Approved'], true) && can('onboarding.edit')): ?>
+        <a class="btn" href="<?= e(base_url('modules/onboarding/initiate.php?prospect_id=' . $p['id'])) ?>">Continue to Onboarding</a>
     <?php endif; ?>
     <?php if (can('prospects.delete') && $p['status'] !== 'Inactive'): ?>
         <a class="btn btn-danger" href="<?= e(base_url('modules/prospects/delete.php?id=' . $p['id'])) ?>">Inactive</a>
@@ -88,19 +88,20 @@ require_once __DIR__ . '/../../includes/header.php';
     <a class="btn btn-secondary btn-back-list" href="<?= e(base_url('modules/prospects/index.php')) ?>">Back to List</a>
 </div>
 
-<?php if (in_array($p['status'], ['Completed', 'Commercial Approved'], true) && !$onb): ?>
+<?php if ($onb): ?>
     <div class="alert alert-success">
-        Status <strong><?= e($p['status']) ?></strong> — click <strong>Initiate Customer Onboarding</strong> to copy this prospect into onboarding.
+        This prospect is in Onboarding: <strong><?= e($onb['onboarding_id']) ?></strong> (<?= e($onb['overall_status']) ?>).
+        Open Onboarding to continue GST / documents / approval.
     </div>
-<?php elseif ($onb): ?>
+<?php elseif (in_array($p['status'], ['Completed', 'Commercial Approved'], true)): ?>
     <div class="alert alert-success">
-        Onboarding linked: <strong><?= e($onb['onboarding_id']) ?></strong> (<?= e($onb['overall_status']) ?>).
+        Status <strong>Completed</strong> — click <strong>Continue to Onboarding</strong> to finish moving this lead.
     </div>
 <?php endif; ?>
 
 <div class="card">
     <h2>Prospect Details</h2>
-    <p class="step-note"><strong>Lead summary:</strong> After reviewing details → use <em>Change Status</em> (Open / Completed / Hold / Lost) → <em>Add Lead Progression</em> for calls/meetings. When status is <strong>Completed</strong>, you can start Onboarding.</p>
+    <p class="step-note"><strong>Simple flow:</strong> Work the lead while <strong>Open</strong> → set status <strong>Completed</strong> to move into Onboarding → fill details / documents → Admin approval. Use Hold / Lost if paused or closed.</p>
     <dl class="dl-grid">
         <dt>Prospect ID</dt><dd><?= e($p['prospect_id']) ?></dd>
         <dt>Lead Creation Date</dt><dd><?= e($p['lead_creation_date']) ?></dd>
