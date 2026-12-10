@@ -1,11 +1,11 @@
 <?php
 /**
- * Create prospect
+ * Generate Prospect
  *
- * Form to add a new sales lead (company, contact, service needs).
+ * Form to generate a new sales lead (company, contact, service needs).
  * Permission: prospects.create
  */
-$pageTitle = 'Create Prospect';
+$pageTitle = 'Generate Prospect';
 $currentPage = 'prospect_create';
 require_once __DIR__ . '/../../includes/functions.php';
 require_perm('prospects.create');
@@ -17,7 +17,7 @@ ensure_service_requirement_file_schema();
 $user = current_user();
 $errors = [];
 
-// Save new prospect on form submit
+// Save generated prospect on form submit
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $company_name = trim($_POST['company_name'] ?? '');
     $contact_person = trim($_POST['contact_person'] ?? '');
@@ -150,7 +150,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $hist = $pdo->prepare(
                 "INSERT INTO prospect_stage_history (prospect_pk, from_stage, to_stage, remarks, updated_by, updated_by_name)
-                 VALUES (?, NULL, 'Open', 'Prospect created', ?, ?)"
+                 VALUES (?, NULL, 'Open', 'Prospect generated', ?, ?)"
             );
             $hist->execute([$pk, $user['id'], $user['name']]);
 
@@ -173,7 +173,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             write_audit('prospects', $prospectCode, 'CREATE', null, $company_name);
 
             $pdo->commit();
-            flash('success', 'Prospect created: ' . $prospectCode, 'create');
+            flash('success', 'Prospect generated: ' . $prospectCode, 'create');
             redirect(base_url('modules/prospects/view.php?id=' . $pk));
         } catch (Throwable $e) {
             if (db()->inTransaction()) {
@@ -188,7 +188,7 @@ require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="card">
-    <h2>New Sales Prospect</h2>
+    <h2>Generate Prospect</h2>
     <p class="step-note"><strong>Step 1 – Create Lead:</strong> Add a new company/lead here. Prospect ID is generated automatically (REO-LEAD-xxxx). Update pipeline stage and lead progression later from the prospect page.</p>
 
     <?php if ($errors): ?>

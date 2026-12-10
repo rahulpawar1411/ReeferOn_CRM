@@ -225,6 +225,7 @@ CREATE TABLE IF NOT EXISTS onboarding (
   business_start_date DATE DEFAULT NULL,
   commercial_reference VARCHAR(200) DEFAULT NULL,
   payment_terms VARCHAR(100) DEFAULT NULL,
+  credit_period VARCHAR(50) DEFAULT NULL,
   credit_limit DECIMAL(14,2) DEFAULT NULL,
   overall_status ENUM('Draft','Submitted','In Approval','Approved','Rejected','Cancelled') NOT NULL DEFAULT 'Draft',
   created_by INT UNSIGNED NOT NULL,

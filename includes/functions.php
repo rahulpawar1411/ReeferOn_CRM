@@ -393,9 +393,9 @@ function render_transportation_type_box(string $serviceRequired, $selected = nul
     }
     echo '</div>';
     echo '<p class="step-note" style="margin:6px 0 0">Pick one Transportation type.</p>';
-    echo '<div class="service-file-upload">';
+    echo '<div class="service-file-upload" data-service="Transportation">';
     echo '<label class="service-file-label">Transportation Requirement Form</label>';
-    echo '<p class="step-note" style="margin:4px 0 8px">Download the template and/or enter requirements with Add More on the form.</p>';
+    echo '<p class="step-note" style="margin:4px 0 8px">Download template, fill &amp; upload, and/or use Add More on the Requirement Form.</p>';
     echo '<div class="service-file-actions">';
     echo '<a class="btn btn-secondary btn-sm" href="' . e(base_url('modules/transportation_requirements/template.php')) . '">Download Template</a>';
     if ($prospectPk) {
@@ -403,8 +403,17 @@ function render_transportation_type_box(string $serviceRequired, $selected = nul
     } else {
         echo '<span class="muted">Save the prospect first, then open the Requirement Form from Prospect View.</span>';
     }
-    echo '</div></div>';
     echo '</div>';
+    echo '<input type="file" name="service_requirement_file" accept=".csv,.xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">';
+    $existingName = trim((string) ($existingFile['service_file_name'] ?? ''));
+    $existingPath = trim((string) ($existingFile['service_file_path'] ?? ''));
+    if ($existingName !== '' && $existingPath !== '') {
+        echo '<p class="step-note" style="margin:8px 0 0">Current file: <strong>'
+            . e($existingName) . '</strong>';
+        echo ' — <a href="' . e(base_url('modules/prospects/download_service_file.php?path='
+            . rawurlencode($existingPath))) . '">Download</a></p>';
+    }
+    echo '</div></div>';
 }
 
 /**
@@ -481,9 +490,9 @@ function render_storage_type_box(string $serviceRequired, $selected = null, ?arr
     }
     echo '</div>';
     echo '<p class="step-note" style="margin:6px 0 0">Pick one Storage &amp; Temperature type.</p>';
-    echo '<div class="service-file-upload">';
+    echo '<div class="service-file-upload" data-service="Storage">';
     echo '<label class="service-file-label">Storage / Warehousing Requirement Form</label>';
-    echo '<p class="step-note" style="margin:4px 0 8px">Download the template and/or enter requirements with Add More on the form.</p>';
+    echo '<p class="step-note" style="margin:4px 0 8px">Download template, fill &amp; upload, and/or use Add More on the Requirement Form.</p>';
     echo '<div class="service-file-actions">';
     echo '<a class="btn btn-secondary btn-sm" href="' . e(base_url('modules/storage_requirements/template.php')) . '">Download Template</a>';
     if ($prospectPk) {
@@ -491,8 +500,17 @@ function render_storage_type_box(string $serviceRequired, $selected = null, ?arr
     } else {
         echo '<span class="muted">Save the prospect first, then open the Requirement Form from Prospect View.</span>';
     }
-    echo '</div></div>';
     echo '</div>';
+    echo '<input type="file" name="service_requirement_file" accept=".csv,.xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">';
+    $existingName = trim((string) ($existingFile['service_file_name'] ?? ''));
+    $existingPath = trim((string) ($existingFile['service_file_path'] ?? ''));
+    if ($existingName !== '' && $existingPath !== '') {
+        echo '<p class="step-note" style="margin:8px 0 0">Current file: <strong>'
+            . e($existingName) . '</strong>';
+        echo ' — <a href="' . e(base_url('modules/prospects/download_service_file.php?path='
+            . rawurlencode($existingPath))) . '">Download</a></p>';
+    }
+    echo '</div></div>';
 }
 
 /** File-name slug for a Service Requirement template. */
@@ -698,11 +716,11 @@ function lead_source_options(): array
 function temperature_options(): array
 {
     return [
-        'Frozen -18°C to -25°C',
-        'Chiller - 0°C to +8°C',
-        'Controlled Ambient - +15°C to +25°C',
-        'Ambient - Normal Room Temperature',
-        'Multi-Temperature - Combination of Frozen, Chiller & Ambient',
+        'Frozen',
+        'Chiller',
+        'Controlled Ambient',
+        'Ambient',
+        'Multi-Temperature',
         'Other',
     ];
 }
@@ -764,6 +782,7 @@ function dropdown_option_field_keys(): array
         'vehicle_requirement',
         'storage_requirement',
         'interaction_type',
+        'credit_period',
     ];
 }
 
@@ -781,6 +800,7 @@ function dropdown_option_field_labels(): array
         'vehicle_requirement' => 'Vehicle Requirement',
         'storage_requirement' => 'Storage Requirement',
         'interaction_type' => 'Interaction Type (Lead Progression)',
+        'credit_period' => 'Credit Period',
     ];
 }
 
@@ -798,6 +818,7 @@ function standard_options_for(string $fieldKey): array
         'vehicle_requirement' => vehicle_requirements(),
         'storage_requirement' => storage_requirements(),
         'interaction_type' => interaction_types(),
+        'credit_period' => credit_period_options(),
         default => [],
     };
 }
@@ -1417,6 +1438,7 @@ function allowed_prospect_statuses(): array
         'Inactive',
         'Active',
         'New Prospect',
+        'Generate Prospect',
         'Calling',
         'Meeting',
         'Proposal Sent',
@@ -1440,7 +1462,7 @@ function allowed_pipeline_stages(): array
 function normalize_prospect_status(string $value): string
 {
     $v = trim($value);
-    if ($v === '' || $v === 'Active' || $v === 'New Prospect') {
+    if ($v === '' || $v === 'Active' || $v === 'New Prospect' || $v === 'Generate Prospect') {
         return 'Open';
     }
     if ($v === 'On Hold') {
@@ -1492,7 +1514,7 @@ function ensure_prospect_status_schema(): void
         // One-time style migrate: Active/legacy stage → status from pipeline_stage
         $rows = $pdo->query(
             "SELECT id, status, pipeline_stage FROM prospects
-             WHERE status IN ('Active','New Prospect','Calling','Meeting','Proposal Sent','Negotiation',
+             WHERE status IN ('Active','New Prospect','Generate Prospect','Calling','Meeting','Proposal Sent','Negotiation',
                               'Commercial Sent','Commercial Approved','Onboarding','Customer Activated',
                               'On Hold','Cancelled')
                 OR (status NOT IN ('Open','Completed','Hold','Lost','Inactive') AND status <> '')"
@@ -1543,6 +1565,106 @@ function onboarding_doc_types(): array
         'PAN Card',
         'Customer Agreement',
     ];
+}
+
+/** UI label for a document type (DB keeps Customer Agreement). */
+function onboarding_doc_label(string $docType): string
+{
+    return match ($docType) {
+        'Customer Agreement' => 'Agreement',
+        default => $docType,
+    };
+}
+
+/** Ensure every required document row exists for an onboarding. */
+function ensure_onboarding_documents(int $onboardingPk): void
+{
+    if ($onboardingPk <= 0) {
+        return;
+    }
+    try {
+        $pdo = db();
+        $has = $pdo->prepare(
+            'SELECT 1 FROM onboarding_documents WHERE onboarding_pk = ? AND doc_type = ? LIMIT 1'
+        );
+        $ins = $pdo->prepare(
+            "INSERT INTO onboarding_documents (onboarding_pk, doc_type, status) VALUES (?, ?, 'Pending')"
+        );
+        foreach (onboarding_doc_types() as $docType) {
+            $has->execute([$onboardingPk, $docType]);
+            if (!$has->fetchColumn()) {
+                $ins->execute([$onboardingPk, $docType]);
+            }
+        }
+    } catch (Throwable $e) {
+        // Ignore during partial install
+    }
+}
+
+/**
+ * Save Agreement file onto the Customer Agreement document row.
+ *
+ * @return array{0:bool,1:?string}
+ */
+function process_onboarding_agreement_upload(int $onboardingPk, string $onboardingId, int $userId, string $userName): array
+{
+    $file = $_FILES['agreement_file'] ?? null;
+    if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        return [true, null];
+    }
+    if (($file['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK) {
+        return [false, 'Agreement upload failed (error ' . (int) $file['error'] . ').'];
+    }
+    $maxBytes = 5 * 1024 * 1024;
+    if (($file['size'] ?? 0) > $maxBytes) {
+        return [false, 'Agreement file too large (max 5 MB).'];
+    }
+    $orig = (string) ($file['name'] ?? 'agreement');
+    $ext = strtolower(pathinfo($orig, PATHINFO_EXTENSION));
+    if (!in_array($ext, ['pdf', 'jpg', 'jpeg', 'png', 'webp'], true)) {
+        return [false, 'Agreement must be PDF, JPG, PNG, or WEBP.'];
+    }
+
+    ensure_onboarding_documents($onboardingPk);
+    $pdo = db();
+    $stmt = $pdo->prepare(
+        "SELECT id FROM onboarding_documents WHERE onboarding_pk = ? AND doc_type = 'Customer Agreement' LIMIT 1"
+    );
+    $stmt->execute([$onboardingPk]);
+    $docId = (int) ($stmt->fetchColumn() ?: 0);
+    if ($docId <= 0) {
+        return [false, 'Agreement document row missing.'];
+    }
+
+    $safeOnb = preg_replace('/[^A-Za-z0-9\-]/', '', $onboardingId) ?: ('onb' . $onboardingPk);
+    $dir = dirname(__DIR__) . '/uploads/documents/' . $safeOnb;
+    if (!is_dir($dir) && !mkdir($dir, 0755, true) && !is_dir($dir)) {
+        return [false, 'Could not create agreement upload folder.'];
+    }
+    $safeBase = preg_replace('/[^A-Za-z0-9_\-]/', '_', pathinfo($orig, PATHINFO_FILENAME)) ?: 'agreement';
+    $newName = $safeBase . '_' . time() . '.' . $ext;
+    $dest = $dir . '/' . $newName;
+    if (!move_uploaded_file((string) $file['tmp_name'], $dest)) {
+        return [false, 'Could not save agreement file.'];
+    }
+    $rel = 'uploads/documents/' . $safeOnb . '/' . $newName;
+
+    $pdo->prepare(
+        "UPDATE onboarding_documents SET
+            file_name = ?, file_path = ?, file_size = ?, mime_type = ?,
+            status = 'Received', uploaded_by = ?, uploaded_by_name = ?
+         WHERE id = ?"
+    )->execute([
+        $orig,
+        $rel,
+        (int) $file['size'],
+        $file['type'] ?: null,
+        $userId,
+        $userName,
+        $docId,
+    ]);
+    write_audit('onboarding_documents', $onboardingId, 'UPLOAD', 'Customer Agreement', 'Received');
+    return [true, null];
 }
 
 /**
@@ -2062,10 +2184,29 @@ function ensure_onboarding_customer_type_schema(): void
         if (!in_array('invoice_requirement', $cols, true)) {
             $after = in_array('pod_requirement', $cols, true) ? 'pod_requirement' : 'billing_request';
             $pdo->exec("ALTER TABLE onboarding ADD COLUMN invoice_requirement VARCHAR(50) DEFAULT NULL AFTER `$after`");
+            $cols[] = 'invoice_requirement';
+        }
+        if (!in_array('credit_period', $cols, true)) {
+            $after = in_array('payment_terms', $cols, true) ? 'payment_terms' : 'commercial_reference';
+            $pdo->exec("ALTER TABLE onboarding ADD COLUMN credit_period VARCHAR(50) DEFAULT NULL AFTER `$after`");
         }
     } catch (Throwable $e) {
         // Ignore during partial install
     }
+}
+
+/** Starting Credit Period options (editable in Masters → Dropdowns). */
+function credit_period_options(): array
+{
+    return [
+        'Advance',
+        '100% Advance',
+        '80% Advance',
+        '15 Days Credit',
+        '30 Days Credit',
+        '45 Days Credit',
+        'Others',
+    ];
 }
 
 /** Vehicle size options for onboarding forms. */

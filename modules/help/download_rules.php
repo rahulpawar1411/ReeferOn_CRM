@@ -96,7 +96,7 @@ Only the Approvals screen can decide.</div>
 
 <h2>3. How the application works (simple flow)</h2>
 <ol class="steps">
-  <li><strong>Create Prospect</strong> – Enter company, contact, mobile, business type, service, temperature, lead source. System gives <code>REO-LEAD-xxxx</code>. Stage starts at New Prospect.</li>
+  <li><strong>Generate Prospect</strong> – Enter company, contact, mobile, business type, service, temperature, lead source. System gives <code>REO-LEAD-xxxx</code>. Status starts at Open.</li>
   <li><strong>Pipeline + Lead Progression</strong> – Move stages (Calling → Meeting → Proposal → Negotiation → Commercial Sent → Commercial Approved). Log every call/meeting in Lead Progression.</li>
   <li><strong>Commercial Approved</strong> – When rates are accepted, set this stage. Button <em>Initiate Customer Onboarding</em> appears on Prospect View.</li>
   <li><strong>Onboarding</strong> – Sales data is auto-copied. Add GSTIN, PAN, addresses, vehicle, route, payment terms. Upload documents. Submit for Admin Approval.</li>
@@ -106,7 +106,7 @@ Only the Approvals screen can decide.</div>
 
 <h2>4. Pipeline stages</h2>
 <p>
-  New Prospect → Calling → Meeting → Proposal Sent → Negotiation → Commercial Sent →
+  Open → Completed / Hold / Lost (legacy: Generate Prospect → Calling → Meeting → …)
   <strong>Commercial Approved</strong> → Onboarding → Customer Activated
 </p>
 <p>Also available: Lost, On Hold, Cancelled.</p>
@@ -114,7 +114,7 @@ Only the Approvals screen can decide.</div>
 <h2>5. Auto-generated codes</h2>
 <table>
   <tr><th>Code</th><th>When it is created</th><th>Where</th></tr>
-  <tr><td><code>REO-LEAD-xxxx</code></td><td>New prospect saved</td><td>New Prospect form</td></tr>
+  <tr><td><code>REO-LEAD-xxxx</code></td><td>Prospect generated</td><td>Generate Prospect form</td></tr>
   <tr><td><code>REO-ONB-xxxx</code></td><td>Onboarding started after Commercial Approved</td><td>Prospect View → Initiate Customer Onboarding</td></tr>
   <tr><td><code>REO-CUS-xxxx</code></td><td>Admin Approves onboarding</td><td>Approvals → Decide → Approve</td></tr>
   <tr><td><code>REO-CUS-xxxx</code></td><td>Add Existing Customer (blank code = auto)</td><td>Add Existing Customer form</td></tr>
@@ -124,7 +124,7 @@ Only the Approvals screen can decide.</div>
 <table>
   <tr><th>Menu</th><th>What it is for</th></tr>
   <tr><td>Dashboard</td><td>Live counts and global search (ID, name, mobile, GSTIN)</td></tr>
-  <tr><td>All Prospects / New Prospect</td><td>All sales leads — list, filter, create, view, edit</td></tr>
+  <tr><td>All Prospects / Generate Prospect</td><td>All sales leads — list, filter, generate, view, edit</td></tr>
   <tr><td>Lead Progression</td><td>Calls and meetings — Today / Completed / All</td></tr>
   <tr><td>Onboarding</td><td>Paperwork + documents after Commercial Approved</td></tr>
   <tr><td>Approvals</td><td>Admin Approve / Reject → creates customer code</td></tr>

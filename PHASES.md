@@ -93,7 +93,7 @@ audit_logs / notifications (support tables)
 **Goal:** Salesperson can create and manage leads.
 
 ### Build
-1. Create Prospect form (all required fields)
+1. Generate Prospect form (all required fields)
 2. Auto Prospect ID (`REO-LEAD-0001`…)
 3. Prospect list (table)
 4. Search + filters (company, city, stage, business type, date)
@@ -114,7 +114,7 @@ audit_logs / notifications (support tables)
 **Goal:** Move leads through stages and track calls/meetings.
 
 ### Pipeline stages
-New Prospect → Calling → Meeting → Proposal Sent → Negotiation → Commercial Sent → Commercial Approved → Onboarding → Customer Activated  
+Generate Prospect / Open → Calling → Meeting → Proposal Sent → Negotiation → Commercial Sent → Commercial Approved → Onboarding → Customer Activated  
 + Lost / On Hold / Cancelled
 
 ### Build
@@ -261,7 +261,7 @@ Reject → correct → resubmit → Admin again
 
 ```
 Sales login (later)
-    → Create Prospect (REO-LEAD-xxxx)
+    → Generate Prospect (REO-LEAD-xxxx)
     → Pipeline updates + Follow-ups
     → Commercial Approved
     → Initiate Onboarding (auto-copy data)

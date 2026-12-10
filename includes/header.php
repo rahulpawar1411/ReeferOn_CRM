@@ -66,7 +66,7 @@ $user = current_user();
                 <a class="<?= $currentPage === 'prospects' ? 'active' : '' ?>" href="<?= e(base_url('modules/prospects/index.php')) ?>">All Prospects</a>
             <?php endif; ?>
             <?php if (can('prospects.create')): ?>
-                <a class="<?= $currentPage === 'prospect_create' ? 'active' : '' ?>" href="<?= e(base_url('modules/prospects/create.php')) ?>">New Prospect</a>
+                <a class="<?= $currentPage === 'prospect_create' ? 'active' : '' ?>" href="<?= e(base_url('modules/prospects/create.php')) ?>">Generate Prospect</a>
             <?php endif; ?>
             <?php if (can('lead_progression.view')): ?>
                 <a class="<?= $currentPage === 'lead_progression' ? 'active' : '' ?>" href="<?= e(base_url('modules/lead_progression/index.php')) ?>">Lead Progression</a>

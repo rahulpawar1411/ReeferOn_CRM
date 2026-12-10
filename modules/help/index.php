@@ -51,7 +51,7 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
 <div class="card">
     <h2>Full journey (simple)</h2>
     <ol class="help-steps">
-        <li><strong>New lead</strong> → Create Prospect → ID <code>REO-LEAD-xxxx</code></li>
+        <li><strong>New lead</strong> → Generate Prospect → ID <code>REO-LEAD-xxxx</code></li>
         <li><strong>Sales process</strong> → Change Status + Lead Progression (calls / meetings)</li>
         <li><strong>Deal accepted</strong> → Stage = <em>Completed</em></li>
         <li><strong>Paperwork</strong> → Initiate Onboarding (sales data auto-copied) → extra details + documents</li>
@@ -64,7 +64,7 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
     </div>
     <p>
         <a class="btn" href="?step=flow">How sales data becomes a customer →</a>
-        <a class="btn btn-secondary" href="<?= e(base_url('modules/prospects/create.php')) ?>">Create Prospect now</a>
+        <a class="btn btn-secondary" href="<?= e(base_url('modules/prospects/create.php')) ?>">Generate Prospect now</a>
     </p>
 </div>
 <?php endif; ?>
@@ -145,7 +145,7 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
         <tr>
             <td><code>REO-LEAD-xxxx</code></td>
             <td>When you save a new prospect</td>
-            <td><strong>New Prospect</strong> form</td>
+            <td><strong>Generate Prospect</strong> form</td>
         </tr>
         <tr>
             <td><code>REO-ONB-xxxx</code></td>
@@ -250,7 +250,7 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
         <tbody>
         <tr><td><strong>Dashboard</strong></td><td>Live counts + global search (Prospect ID, Customer Code, name, mobile, GSTIN)</td></tr>
         <tr><td><strong>All Prospects</strong></td><td>List, search, filter, view and edit all sales leads</td></tr>
-        <tr><td><strong>New Prospect</strong></td><td>Create a new lead with initial sales data</td></tr>
+        <tr><td><strong>Generate Prospect</strong></td><td>Generate a new lead with initial sales data</td></tr>
         <tr><td><strong>Lead Progression</strong></td><td>Track calls/meetings — Today / Completed / All</td></tr>
         <tr><td><strong>Onboarding</strong></td><td>Paperwork after Completed — extra details + documents</td></tr>
         <tr><td><strong>Approvals</strong></td><td>Admin Approve / Reject → creates customer code</td></tr>
@@ -270,7 +270,7 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
 
 <?php if ($step === '1'): ?>
 <div class="card">
-    <h2>Step 1 – Create Prospect (New Lead)</h2>
+    <h2>Step 1 – Generate Prospect (New Lead)</h2>
     <p><strong>What to do:</strong> Enter company name, contact, mobile, business type, service, temperature, lead source, then save.</p>
     <p><strong>What the system does:</strong> Creates auto ID <code>REO-LEAD-xxxx</code>. Starting status = Open.</p>
     <div class="help-next">
@@ -282,7 +282,7 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
         </ul>
     </div>
     <p>
-        <a class="btn" href="<?= e(base_url('modules/prospects/create.php')) ?>">Open: New Prospect</a>
+        <a class="btn" href="<?= e(base_url('modules/prospects/create.php')) ?>">Open: Generate Prospect</a>
         <a class="btn btn-secondary" href="?step=2">Next: Pipeline help →</a>
     </p>
 </div>

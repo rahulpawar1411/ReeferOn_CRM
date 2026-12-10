@@ -52,8 +52,8 @@ foreach ($prospects as $i => $p) {
             'INSERT INTO prospect_stage_history (prospect_pk, from_stage, to_stage, remarks, updated_by, updated_by_name)
              VALUES (?, ?, ?, ?, ?, ?)'
         );
-        $insH->execute([$p['id'], null, 'New Prospect', 'Lead created (dummy)', $userId, $userName]);
-        $insH->execute([$p['id'], 'New Prospect', 'Calling', 'First call done', $userId, $userName]);
+        $insH->execute([$p['id'], null, 'Generate Prospect', 'Lead created (dummy)', $userId, $userName]);
+        $insH->execute([$p['id'], 'Generate Prospect', 'Calling', 'First call done', $userId, $userName]);
         $insH->execute([$p['id'], 'Calling', 'Meeting', 'Site visit scheduled', $userId, $userName]);
         $insH->execute([$p['id'], 'Meeting', 'Commercial Approved', 'Commercial approved', $userId, $userName]);
         $insH->execute([$p['id'], 'Commercial Approved', 'Onboarding', 'Onboarding initiated', $userId, $userName]);

@@ -11,6 +11,7 @@ require_perm('onboarding.edit');
 ensure_onboarding_customer_type_schema();
 ensure_transportation_type_schema();
 ensure_service_requirement_file_schema();
+ensure_dropdown_options_schema();
 
 $id = (int) ($_GET['id'] ?? 0);
 $stmt = db()->prepare('SELECT * FROM onboarding WHERE id = ?');
@@ -21,6 +22,8 @@ if (!$o) {
     flash('error', 'Onboarding not found.');
     redirect(base_url('modules/onboarding/index.php'));
 }
+
+ensure_onboarding_documents($id);
 
 $user = current_user();
 $errors = [];
@@ -43,9 +46,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $billing_address = trim($_POST['billing_address'] ?? '');
     $gstin = strtoupper(trim($_POST['gstin'] ?? ''));
     $pan = strtoupper(trim($_POST['pan'] ?? ''));
-    $service_required = sanitize_option_value($_POST['service_required'] ?? '');
-    $transportation_type = parse_transportation_type_post($service_required);
-    $storage_type = parse_storage_type_post($service_required);
+    // Service Requirement lives on Prospect only (copied at initiate; not edited here).
+    $service_required = (string) ($o['service_required'] ?? '');
+    $transportation_type = $o['transportation_type'] ?? null;
+    $storage_type = $o['storage_type'] ?? null;
     $temperature_requirement = sanitize_option_value($_POST['temperature_requirement'] ?? '', 120);
     $vehicle_requirement = sanitize_option_value($_POST['vehicle_requirement'] ?? '', 50);
     $storage_requirement = sanitize_option_value($_POST['storage_requirement'] ?? '', 50);
@@ -55,6 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $business_start_date = trim($_POST['business_start_date'] ?? '');
     $commercial_reference = trim($_POST['commercial_reference'] ?? '');
     $payment_terms = trim($_POST['payment_terms'] ?? '');
+    $credit_period = sanitize_option_value($_POST['credit_period'] ?? '', 50);
     $credit_limit = trim($_POST['credit_limit'] ?? '');
     $action = $_POST['action'] ?? 'save';
     // Approved / Rejected / In Approval only via Approvals — never from this form
@@ -78,10 +83,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($phoneErr) $errors[] = $phoneErr;
     foreach ([
         option_value_error($business_type, business_types(), 'Business Type', true, $o['business_type'] ?? null, 'business_type'),
-        option_value_error($service_required, service_required_options(), 'Service Requirement', true, $o['service_required'] ?? null, 'service_required'),
         option_value_error($temperature_requirement, temperature_options(), 'Temperature', true, $o['temperature_requirement'] ?? null, 'temperature_requirement'),
         option_value_error($vehicle_requirement, vehicle_requirements(), 'Vehicle Requirement', false, $o['vehicle_requirement'] ?? null, 'vehicle_requirement'),
         option_value_error($storage_requirement, storage_requirements(), 'Storage Requirement', false, $o['storage_requirement'] ?? null, 'storage_requirement'),
+        option_value_error($credit_period, credit_period_options(), 'Credit Period', false, $o['credit_period'] ?? null, 'credit_period'),
         option_value_error($customer_type, customer_type_options(), 'Customer Type', false, $o['customer_type'] ?? null),
         option_value_error($billing_request, billing_request_options(), 'Billing Request', false, $o['billing_request'] ?? null),
         option_value_error($pod_requirement, copy_requirement_options(), 'POD Requirement', false, $o['pod_requirement'] ?? null),
@@ -89,30 +94,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     ] as $optErr) {
         if ($optErr) $errors[] = $optErr;
     }
-    $transportErr = transportation_type_error($service_required, $transportation_type);
-    if ($transportErr) $errors[] = $transportErr;
-    $storageErr = storage_type_error($service_required, $storage_type);
-    if ($storageErr) $errors[] = $storageErr;
-    $serviceFileMeta = null;
-    if (!$errors) {
-        [$upOk, $upErr, $serviceFileMeta] = process_service_requirement_upload(
-            (string) $o['onboarding_id'],
-            [
-                'service_file_name' => $o['service_file_name'] ?? null,
-                'service_file_path' => $o['service_file_path'] ?? null,
-                'service_file_size' => $o['service_file_size'] ?? null,
-                'service_file_mime' => $o['service_file_mime'] ?? null,
-            ]
-        );
-        if (!$upOk) {
-            $errors[] = $upErr ?: 'Service file upload failed.';
-        }
-    }
+    $serviceFileMeta = [
+        'name' => $o['service_file_name'] ?? null,
+        'path' => $o['service_file_path'] ?? null,
+        'size' => $o['service_file_size'] ?? null,
+        'mime' => $o['service_file_mime'] ?? null,
+    ];
     if ($customer_type !== 'Other') {
         $customer_type_remark = '';
     }
     if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = 'Invalid email.';
     if ($credit_limit !== '' && !is_numeric($credit_limit)) $errors[] = 'Credit limit must be a number.';
+    if (!$errors) {
+        [$agrOk, $agrErr] = process_onboarding_agreement_upload(
+            $id,
+            (string) $o['onboarding_id'],
+            (int) $user['id'],
+            (string) ($user['name'] ?? '')
+        );
+        if (!$agrOk) {
+            $errors[] = $agrErr ?: 'Agreement upload failed.';
+        }
+    }
 
     if ($action === 'submit') {
         if (!in_array($o['overall_status'], ['Draft', 'Rejected', 'Cancelled'], true)) {
@@ -144,7 +147,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     registered_address=?, customer_type=?, customer_type_remark=?, billing_request=?, pod_requirement=?, invoice_requirement=?, billing_remark=?, billing_address=?, gstin=?, pan=?,
                     service_required=?, transportation_type=?, storage_type=?, temperature_requirement=?, vehicle_requirement=?, storage_requirement=?,
                     origin=?, destination=?, estimated_monthly_volume=?, business_start_date=?,
-                    commercial_reference=?, payment_terms=?, credit_limit=?,
+                    commercial_reference=?, payment_terms=?, credit_period=?, credit_limit=?,
                     service_file_name=?, service_file_path=?, service_file_size=?, service_file_mime=?,
                     overall_status=?, updated_by=?
                  WHERE id=?"
@@ -178,6 +181,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $business_start_date !== '' ? $business_start_date : null,
                 $commercial_reference !== '' ? $commercial_reference : null,
                 $payment_terms !== '' ? $payment_terms : null,
+                $credit_period !== '' ? $credit_period : null,
                 $credit_limit !== '' ? $credit_limit : null,
                 $serviceFileMeta['name'] ?? null,
                 $serviceFileMeta['path'] ?? null,
@@ -224,6 +228,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $docStmt = db()->prepare('SELECT * FROM onboarding_documents WHERE onboarding_pk = ? ORDER BY id');
 $docStmt->execute([$id]);
 $documents = $docStmt->fetchAll();
+$agreementDoc = null;
+foreach ($documents as $d) {
+    if (($d['doc_type'] ?? '') === 'Customer Agreement') {
+        $agreementDoc = $d;
+        break;
+    }
+}
 
 $pageTitle = "Let's Onboard – " . $o['onboarding_id'];
 require_once __DIR__ . '/../../includes/header.php';
@@ -336,39 +347,26 @@ require_once __DIR__ . '/../../includes/header.php';
 
         <h3>Business / Service</h3>
         <div class="form-grid">
-            <div class="form-group">
-                <label>Service Requirement <span class="required">*</span></label>
-                <?php render_select_with_add('service_required', service_required_options(), $o['service_required'], [
-                    'required' => true,
-                    'help' => 'Main service needed',
-                ]); ?>
-            </div>
-            <?php
-            $existingServiceFile = [
-                'service_file_name' => $o['service_file_name'] ?? null,
-                'service_file_path' => $o['service_file_path'] ?? null,
-            ];
-            render_transportation_type_box(
-                (string) ($o['service_required'] ?? ''),
-                $_POST['transportation_type'] ?? ($o['transportation_type'] ?? null),
-                $existingServiceFile
-            );
-            render_storage_type_box(
-                (string) ($o['service_required'] ?? ''),
-                $_POST['storage_type'] ?? ($o['storage_type'] ?? null),
-                $existingServiceFile
-            );
-            render_service_requirement_upload_box(
-                (string) ($o['service_required'] ?? ''),
-                $existingServiceFile
-            );
-            ?>
             <div class="form-group js-temp-next-row">
                 <label>Temperature Requirement <span class="required">*</span></label>
                 <?php render_select_with_add('temperature_requirement', temperature_options(), $o['temperature_requirement'], [
                     'required' => true,
                     'help' => 'Cold-chain temperature',
                 ]); ?>
+            </div>
+            <div class="form-group">
+                <label>Agreement <span class="muted">(PDF / JPG / PNG, max 5 MB)</span></label>
+                <input type="file" name="agreement_file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*">
+                <?php if ($agreementDoc && !empty($agreementDoc['file_path'])): ?>
+                    <div class="service-file-actions" style="margin-top:8px;align-items:center;gap:8px;flex-wrap:wrap">
+                        <span class="badge"><?= e((string) ($agreementDoc['status'] ?? 'Pending')) ?></span>
+                        <strong style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="<?= e((string) ($agreementDoc['file_name'] ?? '')) ?>">
+                            <?= e((string) ($agreementDoc['file_name'] ?? 'Agreement')) ?>
+                        </strong>
+                        <a class="btn btn-secondary btn-sm" href="<?= e(base_url('modules/onboarding/download.php?id=' . (int) $agreementDoc['id'])) ?>" target="_blank" rel="noopener">View</a>
+                        <a class="btn btn-secondary btn-sm" href="<?= e(base_url('modules/onboarding/download.php?id=' . (int) $agreementDoc['id'] . '&mode=download')) ?>">Download</a>
+                    </div>
+                <?php endif; ?>
             </div>
             <div class="form-group">
                 <label>Vehicle Requirement</label>
@@ -405,6 +403,12 @@ require_once __DIR__ . '/../../includes/header.php';
             <div class="form-group">
                 <label>Payment Terms</label>
                 <input type="text" name="payment_terms" placeholder="e.g. 30 days" value="<?= e($o['payment_terms'] ?? '') ?>">
+            </div>
+            <div class="form-group">
+                <label>Credit Period</label>
+                <?php render_select_with_add('credit_period', credit_period_options(), $o['credit_period'] ?? '', [
+                    'help' => 'Options are managed in Masters → Dropdowns',
+                ]); ?>
             </div>
             <div class="form-group">
                 <label>Credit Limit (₹)</label>
@@ -455,7 +459,7 @@ require_once __DIR__ . '/../../includes/header.php';
             <tbody>
             <?php foreach ($documents as $d): ?>
                 <tr>
-                    <td><?= e($d['doc_type']) ?></td>
+                    <td><?= e(onboarding_doc_label((string) $d['doc_type'])) ?></td>
                     <td><span class="badge"><?= e($d['status']) ?></span></td>
                     <td>
                         <?php if (!empty($d['file_path'])): ?>

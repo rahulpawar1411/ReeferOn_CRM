@@ -11,14 +11,7 @@ function tr_vehicle_type_options(): array
 
 function tr_temperature_type_options(): array
 {
-    return [
-        'Frozen -18°C to -25°C',
-        'Chiller - 0°C to +8°C',
-        'Controlled Ambient - +15°C to +25°C',
-        'Ambient - Normal Room Temperature',
-        'Multi-Temperature - Combination of Frozen, Chiller & Ambient',
-        'Other',
-    ];
+    return temperature_options();
 }
 
 function tr_requirement_type_options(): array
@@ -568,7 +561,7 @@ function tr_build_xlsx_template(): string
         'SAMPLE – replace with real customer',
         '(auto on save)',
         '14 Ft',
-        'Chiller - 0°C to +8°C',
+        'Chiller',
         'Primary Transportation',
         '2',
         '2.5',

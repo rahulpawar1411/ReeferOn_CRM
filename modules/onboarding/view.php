@@ -69,13 +69,16 @@ require_once __DIR__ . '/../../includes/header.php';
 <div class="card">
     <h2>Business / Service</h2>
     <dl class="dl-grid">
-        <dt>Service Requirement</dt><dd><?= e($o['service_required']) ?></dd>
-        <?php if (($o['service_required'] ?? '') === 'Transportation'): ?>
-            <dt>Transportation Type</dt><dd><?= e($o['transportation_type'] ?? '-') ?></dd>
-        <?php endif; ?>
-        <?php if (($o['service_required'] ?? '') === 'Storage'): ?>
-            <dt>Storage &amp; Temperature</dt><dd><?= e($o['storage_type'] ?? '-') ?></dd>
-        <?php endif; ?>
+        <dt>Service Requirement</dt>
+        <dd>
+            <?= e($o['service_required'] ?: '-') ?>
+            <span class="muted">(from Prospect)</span>
+            <?php if (($o['service_required'] ?? '') === 'Transportation' && !empty($o['transportation_type'])): ?>
+                — <?= e((string) $o['transportation_type']) ?>
+            <?php elseif (($o['service_required'] ?? '') === 'Storage' && !empty($o['storage_type'])): ?>
+                — <?= e((string) $o['storage_type']) ?>
+            <?php endif; ?>
+        </dd>
         <dt>Temperature</dt><dd><?= e($o['temperature_requirement']) ?></dd>
         <dt>Vehicle</dt><dd><?= e($o['vehicle_requirement'] ?? '-') ?></dd>
         <dt>Storage</dt><dd><?= e($o['storage_requirement'] ?? '-') ?></dd>
@@ -85,6 +88,7 @@ require_once __DIR__ . '/../../includes/header.php';
         <dt>Business Start</dt><dd><?= e($o['business_start_date'] ?? '-') ?></dd>
         <dt>Commercial Ref</dt><dd><?= e($o['commercial_reference'] ?? '-') ?></dd>
         <dt>Payment Terms</dt><dd><?= e($o['payment_terms'] ?? '-') ?></dd>
+        <dt>Credit Period</dt><dd><?= e($o['credit_period'] ?? '-') ?></dd>
         <dt>Credit Limit</dt><dd><?= e(format_money($o['credit_limit'])) ?></dd>
     </dl>
 </div>
@@ -110,7 +114,7 @@ require_once __DIR__ . '/../../includes/header.php';
         <tbody>
         <?php foreach ($documents as $d): ?>
             <tr>
-                <td><?= e($d['doc_type']) ?></td>
+                <td><?= e(onboarding_doc_label((string) $d['doc_type'])) ?></td>
                 <td><span class="badge"><?= e($d['status']) ?></span></td>
                 <td>
                     <?php if (!empty($d['file_path'])): ?>

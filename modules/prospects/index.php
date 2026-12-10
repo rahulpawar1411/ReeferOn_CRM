@@ -149,7 +149,7 @@ require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="card">
-    <p class="step-note"><strong>Step 1 – All Prospects:</strong> All sales leads are listed here. Add a new lead with <em>+ New Prospect</em>. Open a lead to update status or lead progression. <?= (int) page_size_default() ?> rows per page.</p>
+    <p class="step-note"><strong>Step 1 – All Prospects:</strong> All sales leads are listed here. Add a new lead with <em>+ Generate Prospect</em>. Open a lead to update status or lead progression. <?= (int) page_size_default() ?> rows per page.</p>
     <?php
     $filterActive = ($status !== '' || $business_type !== '' || $city !== '' || $date_from !== '' || $date_to !== '');
     $excelUrl = base_url('modules/prospects/index.php') . '?' . http_build_query(array_filter([
@@ -163,7 +163,7 @@ require_once __DIR__ . '/../../includes/header.php';
     ], static fn($v) => $v !== '' && $v !== null));
     $leading = '';
     if (can('prospects.create')) {
-        $leading .= '<a class="btn" href="' . e(base_url('modules/prospects/create.php')) . '">+ New Prospect</a> ';
+        $leading .= '<a class="btn" href="' . e(base_url('modules/prospects/create.php')) . '">+ Generate Prospect</a> ';
     }
     $leading .= '<a class="btn btn-secondary js-export-excel" href="' . e($excelUrl) . '"'
         . ' data-from-param="date_from" data-to-param="date_to"'
