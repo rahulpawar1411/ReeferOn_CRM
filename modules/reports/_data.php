@@ -49,20 +49,6 @@ function report_dataset(string $type): array
                 'Salesperson Performance Report',
             ];
 
-        case 'lead_progression':
-        case 'followups': // legacy report key
-            $rows = $pdo->query(
-                "SELECT f.progression_date, f.interaction_type, f.status, f.discussion_summary,
-                        f.prospect_id, f.company_name, f.created_by_name
-                 FROM lead_progressions f
-                 ORDER BY f.progression_date DESC, f.id DESC"
-            )->fetchAll(PDO::FETCH_NUM);
-            return [
-                ['Progression Date', 'Type', 'Status', 'Discussion', 'Prospect ID', 'Company', 'Created By'],
-                $rows,
-                'Lead Progression Report',
-            ];
-
         case 'commercial_approval':
             $rows = $pdo->query(
                 "SELECT p.prospect_id, p.company_name, p.contact_person, p.mobile, p.business_type,
@@ -148,7 +134,6 @@ function report_types(): array
         'prospects',
         'pipeline',
         'salesperson',
-        'lead_progression',
         'commercial_approval',
         'onboarding',
         'pending_approvals',

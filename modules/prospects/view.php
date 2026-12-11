@@ -2,8 +2,8 @@
 /**
  * View prospect
  *
- * Lead summary with stage history, lead progression, and onboarding links.
- * Toolbar: Edit, Change Status, Lead Progression, Inactive / Active (if allowed).
+ * Lead summary with stage history and onboarding links.
+ * Toolbar: Edit, Change Status, Inactive / Active (if allowed).
  */
 $pageTitle = 'View Prospect';
 $currentPage = 'prospects';
@@ -32,12 +32,6 @@ $histStmt = db()->prepare(
 $histStmt->execute([$id]);
 $history = $histStmt->fetchAll();
 
-$fuStmt = db()->prepare(
-    'SELECT * FROM lead_progressions WHERE prospect_pk = ? ORDER BY progression_date DESC, id DESC LIMIT 20'
-);
-$fuStmt->execute([$id]);
-$leadProgressions = $fuStmt->fetchAll();
-
 $onb = null;
 try {
     $onbStmt = db()->prepare('SELECT id, onboarding_id, overall_status FROM onboarding WHERE prospect_pk = ?');
@@ -55,30 +49,29 @@ require_once __DIR__ . '/../../includes/header.php';
     <?php if (can('prospects.edit')): ?>
         <a class="btn" href="<?= e(base_url('modules/prospects/edit.php?id=' . $p['id'])) ?>">Edit</a>
     <?php endif; ?>
-    <?php if (can('prospects.stage') && $p['status'] !== 'Inactive'): ?>
+    <?php if (can('prospects.stage') && $p['status'] !== 'Inactive' && !prospect_status_locked((string) $p['status'])): ?>
         <a class="btn" href="<?= e(base_url('modules/prospects/stage.php?id=' . $p['id'])) ?>">Change Status</a>
-    <?php endif; ?>
-    <?php if (can('lead_progression.create')): ?>
-        <a class="btn" href="<?= e(base_url('modules/lead_progression/create.php?prospect_id=' . $p['id'])) ?>">Add Lead Progression</a>
-    <?php endif; ?>
-    <?php if (($p['service_required'] ?? '') === 'Transportation' && can('prospects.edit')): ?>
-        <a class="btn btn-secondary" href="<?= e(base_url('modules/transportation_requirements/template.php')) ?>">Download Template</a>
-        <a class="btn" href="<?= e(base_url('modules/transportation_requirements/form.php?prospect_id=' . $p['id'])) ?>">Transportation Requirements</a>
-    <?php endif; ?>
-    <?php if (($p['service_required'] ?? '') === 'Storage' && can('prospects.edit')): ?>
-        <a class="btn btn-secondary" href="<?= e(base_url('modules/storage_requirements/template.php')) ?>">Download Template</a>
-        <a class="btn" href="<?= e(base_url('modules/storage_requirements/form.php?prospect_id=' . $p['id'])) ?>">Storage Requirements</a>
     <?php endif; ?>
     <?php
     $svc = (string) ($p['service_required'] ?? '');
-    if ($svc !== '' && !in_array($svc, ['Transportation', 'Storage'], true) && service_requirement_template_file($svc) !== null):
+    if ($svc === 'Transportation'):
     ?>
+        <a class="btn btn-secondary" href="<?= e(base_url('modules/transportation_requirements/template.php')) ?>">Download Template</a>
+        <?php if (can('prospects.edit')): ?>
+            <a class="btn" href="<?= e(base_url('modules/transportation_requirements/form.php?prospect_id=' . $p['id'])) ?>">Transportation Requirements</a>
+        <?php endif; ?>
+    <?php elseif ($svc === 'Storage'): ?>
+        <a class="btn btn-secondary" href="<?= e(base_url('modules/storage_requirements/template.php')) ?>">Download Template</a>
+        <?php if (can('prospects.edit')): ?>
+            <a class="btn" href="<?= e(base_url('modules/storage_requirements/form.php?prospect_id=' . $p['id'])) ?>">Storage Requirements</a>
+        <?php endif; ?>
+    <?php elseif ($svc !== '' && service_requirement_template_file($svc) !== null): ?>
         <a class="btn btn-secondary" href="<?= e(service_requirement_template_url($svc)) ?>">Download Template</a>
     <?php endif; ?>
-    <?php if ($onb && can('onboarding.view')): ?>
-        <a class="btn" href="<?= e(base_url('modules/onboarding/view.php?id=' . $onb['id'])) ?>">Open Onboarding (<?= e($onb['onboarding_id']) ?>)</a>
-    <?php elseif (in_array($p['status'], ['Completed', 'Commercial Approved'], true) && can('onboarding.edit')): ?>
-        <a class="btn" href="<?= e(base_url('modules/onboarding/initiate.php?prospect_id=' . $p['id'])) ?>">Continue to Onboarding</a>
+    <?php if (!empty($p['service_file_path'])): ?>
+        <a class="btn" href="<?= e(base_url('modules/prospects/download_service_file.php?path=' . rawurlencode((string) $p['service_file_path']))) ?>">
+            Download Service Excel
+        </a>
     <?php endif; ?>
     <?php if (can('prospects.delete') && $p['status'] !== 'Inactive'): ?>
         <a class="btn btn-danger" href="<?= e(base_url('modules/prospects/delete.php?id=' . $p['id'])) ?>">Inactive</a>
@@ -91,11 +84,7 @@ require_once __DIR__ . '/../../includes/header.php';
 <?php if ($onb): ?>
     <div class="alert alert-success">
         This prospect is in Onboarding: <strong><?= e($onb['onboarding_id']) ?></strong> (<?= e($onb['overall_status']) ?>).
-        Open Onboarding to continue GST / documents / approval.
-    </div>
-<?php elseif (in_array($p['status'], ['Completed', 'Commercial Approved'], true)): ?>
-    <div class="alert alert-success">
-        Status <strong>Completed</strong> — click <strong>Continue to Onboarding</strong> to finish moving this lead.
+        Continue from the <strong>Onboarding</strong> menu.
     </div>
 <?php endif; ?>
 
@@ -122,14 +111,21 @@ require_once __DIR__ . '/../../includes/header.php';
         <?php if (($p['service_required'] ?? '') === 'Storage'): ?>
             <dt>Storage &amp; Temperature</dt><dd><?= e($p['storage_type'] ?? '-') ?></dd>
         <?php endif; ?>
-        <dt>Service File</dt>
+        <dt>Service Requirement Excel</dt>
         <dd>
             <?php if (!empty($p['service_file_path'])): ?>
-                <a href="<?= e(base_url('modules/prospects/download_service_file.php?path=' . rawurlencode((string) $p['service_file_path']))) ?>">
-                    <?= e($p['service_file_name'] ?? 'Download') ?>
+                <a class="btn btn-secondary btn-sm" href="<?= e(base_url('modules/prospects/download_service_file.php?path=' . rawurlencode((string) $p['service_file_path']))) ?>">
+                    Download <?= e($p['service_file_name'] ?? 'Excel') ?>
                 </a>
             <?php else: ?>
-                -
+                <span class="muted">Not uploaded</span>
+                <?php if ($svc === 'Transportation'): ?>
+                    — <a href="<?= e(base_url('modules/transportation_requirements/template.php')) ?>">Download blank template</a>
+                <?php elseif ($svc === 'Storage'): ?>
+                    — <a href="<?= e(base_url('modules/storage_requirements/template.php')) ?>">Download blank template</a>
+                <?php elseif ($svc !== '' && service_requirement_template_file($svc) !== null): ?>
+                    — <a href="<?= e(service_requirement_template_url($svc)) ?>">Download blank template</a>
+                <?php endif; ?>
             <?php endif; ?>
         </dd>
         <dt>Temperature</dt><dd><?= e($p['temperature_requirement']) ?></dd>
@@ -234,38 +230,6 @@ require_once __DIR__ . '/../../includes/header.php';
         <?php endif; ?>
     </div>
 <?php endif; ?>
-
-<div class="card">
-    <h2>Lead Progression</h2>
-    <?php if (!$leadProgressions): ?>
-        <div class="empty">No lead progression yet. <a href="<?= e(base_url('modules/lead_progression/create.php?prospect_id=' . $p['id'])) ?>">Add one</a>.</div>
-    <?php else: ?>
-        <table class="data">
-            <thead>
-            <tr>
-                <th>Date</th>
-                <th>Type</th>
-                <th>Summary</th>
-                <th>Next</th>
-                <th>Status</th>
-                <th>By</th>
-            </tr>
-            </thead>
-            <tbody>
-            <?php foreach ($leadProgressions as $f): ?>
-                <tr>
-                    <td><?= e($f['progression_date']) ?></td>
-                    <td><?= e($f['interaction_type']) ?></td>
-                    <td><?= e($f['discussion_summary'] ?? '-') ?></td>
-                    <td><?= e($f['next_progression_date'] ?? '-') ?></td>
-                    <td><?= status_badge($f['status']) ?></td>
-                    <td><?= e($f['created_by_name']) ?></td>
-                </tr>
-            <?php endforeach; ?>
-            </tbody>
-        </table>
-    <?php endif; ?>
-</div>
 
 <div class="card">
     <h2>Status History</h2>

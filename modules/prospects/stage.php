@@ -22,20 +22,24 @@ if (!$p) {
 
 $errors = [];
 $currentStatus = normalize_prospect_status((string) $p['status']);
+$statusLocked = prospect_status_locked((string) $p['status']);
 
 // Save status change on form submit
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if ($statusLocked) {
+        $errors[] = 'Status is Completed — prospect is in Onboarding and cannot be changed.';
+    }
     $toStatus = sanitize_option_value($_POST['status'] ?? '', 50);
     $remarks = trim($_POST['remarks'] ?? '');
     $nextFollowup = trim($_POST['next_progression_date'] ?? '');
 
-    if (!in_array($toStatus, prospect_statuses(), true)) {
+    if (!$statusLocked && !in_array($toStatus, prospect_statuses(), true)) {
         $errors[] = 'Invalid status.';
     }
-    if ($remarks === '') {
+    if (!$statusLocked && $remarks === '') {
         $errors[] = 'Remarks are required when changing status.';
     }
-    if ($toStatus === $currentStatus) {
+    if (!$statusLocked && $toStatus === $currentStatus) {
         $errors[] = 'Select a different status than the current one.';
     }
 
@@ -63,7 +67,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
 <div class="card">
     <h2>Update Prospect Status</h2>
-    <p class="step-note"><strong>Simple flow:</strong> <strong>Open</strong> = working lead · <strong>Completed</strong> = move to Onboarding automatically · <strong>Hold</strong> / <strong>Lost</strong> = pause or close. Remarks are saved in history.</p>
+    <p class="step-note"><strong>Simple flow:</strong> <strong>Open</strong> = working lead · <strong>Completed</strong> = move to Onboarding (locked) · <strong>Hold</strong> / <strong>Lost</strong> = pause or close.</p>
     <p>
         <strong><?= e($p['company_name']) ?></strong>
         (<?= e($p['prospect_id']) ?>) —
@@ -78,6 +82,18 @@ require_once __DIR__ . '/../../includes/header.php';
         </div>
     <?php endif; ?>
 
+    <?php if ($statusLocked): ?>
+        <div class="alert alert-success">
+            Status is <strong>Completed</strong> — this prospect moved to Onboarding and cannot change back.
+            Continue from the <strong>Onboarding</strong> menu.
+        </div>
+        <div class="form-actions">
+            <a class="btn btn-secondary" href="<?= e(base_url('modules/prospects/view.php?id=' . $id)) ?>">Back to Prospect</a>
+            <?php if (can('onboarding.view')): ?>
+                <a class="btn" href="<?= e(base_url('modules/onboarding/index.php')) ?>">Go to Onboarding</a>
+            <?php endif; ?>
+        </div>
+    <?php else: ?>
     <form method="post" action="">
         <div class="form-grid">
             <div class="form-group">
@@ -104,6 +120,7 @@ require_once __DIR__ . '/../../includes/header.php';
             <a class="btn btn-secondary" href="<?= e(base_url('modules/prospects/view.php?id=' . $id)) ?>">Cancel</a>
         </div>
     </form>
+    <?php endif; ?>
 
 </div>
 

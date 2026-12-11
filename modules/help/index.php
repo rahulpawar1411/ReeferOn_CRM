@@ -52,7 +52,7 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
     <h2>Full journey (simple)</h2>
     <ol class="help-steps">
         <li><strong>New lead</strong> → Generate Prospect → ID <code>REO-LEAD-xxxx</code></li>
-        <li><strong>Sales process</strong> → Change Status + Lead Progression (calls / meetings)</li>
+        <li><strong>Sales process</strong> → Change Status (Open / Completed / Hold / Lost)</li>
         <li><strong>Deal accepted</strong> → Stage = <em>Completed</em></li>
         <li><strong>Paperwork</strong> → Initiate Onboarding (sales data auto-copied) → extra details + documents</li>
         <li><strong>Submit</strong> → Admin Approve / Reject</li>
@@ -251,7 +251,6 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
         <tr><td><strong>Dashboard</strong></td><td>Live counts + global search (Prospect ID, Customer Code, name, mobile, GSTIN)</td></tr>
         <tr><td><strong>All Prospects</strong></td><td>List, search, filter, view and edit all sales leads</td></tr>
         <tr><td><strong>Generate Prospect</strong></td><td>Generate a new lead with initial sales data</td></tr>
-        <tr><td><strong>Lead Progression</strong></td><td>Track calls/meetings — Today / Completed / All</td></tr>
         <tr><td><strong>Onboarding</strong></td><td>Paperwork after Completed — extra details + documents</td></tr>
         <tr><td><strong>Approvals</strong></td><td>Admin Approve / Reject → creates customer code</td></tr>
         <tr><td><strong>Customers</strong></td><td>Official Customer Master — view / edit / status</td></tr>
@@ -278,7 +277,7 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
         <ul>
             <li>Open the prospect <em>View</em> page</li>
             <li>Use <strong>Change Status</strong> for Open / Completed / Hold / Lost</li>
-            <li>Use <strong>Add Lead Progression</strong> to set the next call/meeting date</li>
+            <li>Use <strong>Change Status</strong> when the lead moves (Open / Completed / Hold / Lost)</li>
         </ul>
     </div>
     <p>
@@ -290,7 +289,7 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
 
 <?php if ($step === '2'): ?>
 <div class="card">
-    <h2>Step 2 – Pipeline + Lead Progression</h2>
+    <h2>Step 2 – Pipeline Status</h2>
     <p><strong>What to do:</strong> Move the lead through stages and record every call/meeting.</p>
     <p><strong>Status:</strong> <strong>Open</strong> → <strong>Completed</strong> (ready for onboarding) / <strong>Hold</strong> / <strong>Lost</strong></p>
     <p>Starting status for new prospects is <strong>Open</strong>.</p>
@@ -304,7 +303,7 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
     </div>
     <p>
         <a class="btn" href="<?= e(base_url('modules/prospects/index.php')) ?>">Open: All Prospects</a>
-        <a class="btn btn-secondary" href="<?= e(base_url('modules/lead_progression/index.php')) ?>">Open: Lead Progression</a>
+        <a class="btn btn-secondary" href="<?= e(base_url('modules/prospects/index.php')) ?>">Open: All Prospects</a>
         <a class="btn btn-secondary" href="?step=3">Next: Onboarding help →</a>
     </p>
 </div>
@@ -393,7 +392,7 @@ $rulesDocUrl = base_url('modules/help/download_rules.php');
     <div class="help-next">
         <strong>After this step → what next?</strong>
         <ul>
-            <li>Daily: check Lead Progression Today</li>
+            <li>Daily: review Open prospects and update status</li>
             <li>Clear Pending Approvals</li>
             <li>Login + roles come in the next phase (currently temp System User)</li>
         </ul>

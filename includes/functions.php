@@ -114,6 +114,45 @@ function phone_error(?string $raw, bool $required = false): ?string
     return null;
 }
 
+/** Normalize GSTIN / PAN to uppercase A–Z / 0–9 only. */
+function tax_id_clean(?string $raw): string
+{
+    $v = strtoupper(trim((string) $raw));
+    return preg_replace('/[^A-Z0-9]/', '', $v) ?? '';
+}
+
+/** GSTIN: exactly 15 characters (Indian). */
+function gstin_error(?string $raw, bool $required = false): ?string
+{
+    $v = tax_id_clean($raw);
+    if ($v === '') {
+        return $required ? 'GSTIN is required.' : null;
+    }
+    if (strlen($v) !== 15) {
+        return 'GSTIN must be exactly 15 characters.';
+    }
+    if (!preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/', $v)) {
+        return 'GSTIN format is invalid.';
+    }
+    return null;
+}
+
+/** PAN: exactly 10 characters (Indian). */
+function pan_error(?string $raw, bool $required = false): ?string
+{
+    $v = tax_id_clean($raw);
+    if ($v === '') {
+        return $required ? 'PAN is required.' : null;
+    }
+    if (strlen($v) !== 10) {
+        return 'PAN must be exactly 10 characters.';
+    }
+    if (!preg_match('/^[A-Z]{5}[0-9]{4}[A-Z]$/', $v)) {
+        return 'PAN format is invalid.';
+    }
+    return null;
+}
+
 /** Render +91 phone input (10 digits only) */
 function render_phone_input(string $name, ?string $value, bool $required = false, string $placeholder = '10-digit number', string $help = 'Enter 10-digit Indian mobile number'): void
 {
@@ -781,7 +820,6 @@ function dropdown_option_field_keys(): array
         'temperature_requirement',
         'vehicle_requirement',
         'storage_requirement',
-        'interaction_type',
         'credit_period',
     ];
 }
@@ -799,7 +837,6 @@ function dropdown_option_field_labels(): array
         'temperature_requirement' => 'Temperature Requirement',
         'vehicle_requirement' => 'Vehicle Requirement',
         'storage_requirement' => 'Storage Requirement',
-        'interaction_type' => 'Interaction Type (Lead Progression)',
         'credit_period' => 'Credit Period',
     ];
 }
@@ -817,7 +854,6 @@ function standard_options_for(string $fieldKey): array
         'temperature_requirement' => temperature_options(),
         'vehicle_requirement' => vehicle_requirements(),
         'storage_requirement' => storage_requirements(),
-        'interaction_type' => interaction_types(),
         'credit_period' => credit_period_options(),
         default => [],
     };
@@ -1127,8 +1163,12 @@ function render_select_with_add(string $name, array $options, ?string $selected 
     $empty = array_key_exists('empty', $attrs) ? $attrs['empty'] : 'Select';
     $id = (string) ($attrs['id'] ?? $name);
     $reqAttr = $required ? ' required' : '';
+    $extraAttr = '';
+    if (!empty($attrs['data-required-on-submit'])) {
+        $extraAttr .= ' data-required-on-submit="1"';
+    }
 
-    echo '<select id="' . e($id) . '" name="' . e($name) . '"' . $reqAttr . '>';
+    echo '<select id="' . e($id) . '" name="' . e($name) . '"' . $reqAttr . $extraAttr . '>';
     if ($empty !== false && $empty !== null) {
         echo '<option value="">' . e((string) $empty) . '</option>';
     }
@@ -2727,6 +2767,13 @@ function clear_onboarding_document(int $docId): void
 // SECTION: Pipeline stage change
 // =============================================================================
 
+/** True when prospect status is Completed (moved to onboarding) — status cannot go back. */
+function prospect_status_locked(?string $status): bool
+{
+    $s = normalize_prospect_status((string) $status);
+    return $s === 'Completed' || $status === 'Commercial Approved';
+}
+
 /**
  * Create onboarding from a Completed prospect (idempotent).
  * Copies prospect data + pending docs + Admin approval row.
@@ -2854,6 +2901,12 @@ function change_prospect_status(int $prospectPk, string $toStatus, string $remar
         $fromStatus = normalize_prospect_status((string) $p['status']);
         if ($fromStatus === 'Inactive') {
             $fromStatus = normalize_prospect_status((string) ($p['pipeline_stage'] ?? 'Open'));
+        }
+
+        if (prospect_status_locked((string) $p['status']) && $toStatus !== 'Completed') {
+            throw new RuntimeException(
+                'Status is Completed — this prospect is in Onboarding and cannot change to ' . $toStatus . '.'
+            );
         }
 
         $upd = $pdo->prepare(

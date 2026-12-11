@@ -8,7 +8,7 @@
  * - Salesperson-wise active leads
  * - Recently created customers
  *
- * Lead Progression / approval counts live here (not a separate Live Alerts page).
+ * Approval counts live here (not a separate Live Alerts page).
  */
 $pageTitle = 'Dashboard';
 $currentPage = 'dashboard';
@@ -50,10 +50,6 @@ try {
     )->fetchColumn();
     $counts['active_customers'] = (int) $pdo->query("SELECT COUNT(*) FROM customers WHERE status = 'Active'")->fetchColumn();
     $counts['lost'] = (int) $pdo->query("SELECT COUNT(*) FROM prospects WHERE status = 'Lost'")->fetchColumn();
-    ensure_lead_progression_schema();
-    $counts['fu_today'] = (int) $pdo->query(
-        "SELECT COUNT(*) FROM lead_progressions WHERE status = 'Open' AND progression_date = CURDATE()"
-    )->fetchColumn();
     $counts['pending_approvals'] = (int) $pdo->query(
         "SELECT COUNT(*) FROM onboarding_approvals a
          JOIN onboarding o ON o.id = a.onboarding_pk
@@ -198,10 +194,6 @@ require_once __DIR__ . '/includes/header.php';
         <a class="stat" href="<?= e(base_url('modules/prospects/index.php?status=Lost')) ?>">
             <div class="stat-n"><?= (int) $counts['lost'] ?></div>
             <div class="stat-l">Lost Leads</div>
-        </a>
-        <a class="stat" href="<?= e(base_url('modules/lead_progression/index.php?tab=today')) ?>">
-            <div class="stat-n"><?= (int) $counts['fu_today'] ?></div>
-            <div class="stat-l">Lead Progression Today</div>
         </a>
     </div>
 </div>

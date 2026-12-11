@@ -213,7 +213,6 @@ require_once __DIR__ . '/../../includes/header.php';
     <h2>What gets logged</h2>
     <ul>
         <li><strong>prospects</strong> — CREATE, UPDATE, STAGE_CHANGE</li>
-        <li><strong>lead_progression</strong> — CREATE, COMPLETE</li>
         <li><strong>onboarding</strong> — CREATE, UPDATE, SUBMIT, APPROVED, REJECTED</li>
         <li><strong>onboarding_documents</strong> — UPLOAD / status change, DOWNLOAD</li>
         <li><strong>customers</strong> — CREATE (from approval or direct add), UPDATE</li>

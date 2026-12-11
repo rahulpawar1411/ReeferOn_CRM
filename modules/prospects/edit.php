@@ -51,6 +51,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $statusChoices = can('prospects.delete')
         ? array_merge(prospect_statuses(), ['Inactive'])
         : prospect_statuses();
+    $statusLocked = prospect_status_locked((string) ($p['status'] ?? ''));
+    if ($statusLocked) {
+        // Completed → Onboarding: do not allow changing away via Edit
+        $status = 'Completed';
+    }
 
     if ($company_name === '') $errors[] = 'Company Name is required.';
     if ($contact_person === '') $errors[] = 'Contact Person is required.';
@@ -86,8 +91,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors[] = $upErr ?: 'Service file upload failed.';
         }
     }
-    if (!in_array($status, $statusChoices, true) && !in_array($status, allowed_prospect_statuses(), true)) {
+    if (!$statusLocked && !in_array($status, $statusChoices, true) && !in_array($status, allowed_prospect_statuses(), true)) {
         $errors[] = 'Invalid status.';
+    }
+    if ($statusLocked && normalize_prospect_status($status) !== 'Completed') {
+        $errors[] = 'Status is Completed — cannot change after moving to Onboarding.';
     }
     if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = 'Email ID is invalid.';
     $pinErr = pincode_error($pincode, false);
@@ -341,17 +349,21 @@ require_once __DIR__ . '/../../includes/header.php';
 
             <div class="form-group">
                 <label>Status</label>
-                <?php
-                $editStatusOptions = can('prospects.delete')
-                    ? array_merge(prospect_statuses(), ['Inactive'])
-                    : prospect_statuses();
-                render_select_with_add('status', $editStatusOptions, $p['status'], [
-                    'allow_add' => false,
-                    'empty' => false,
-                    'field_key' => '_prospect_status',
-                    'help' => 'Open, Completed, Hold, or Lost' . (can('prospects.delete') ? ' (Inactive = soft delete)' : ''),
-                ]);
-                ?>
+                <?php if (prospect_status_locked((string) ($p['status'] ?? ''))): ?>
+                    <input type="hidden" name="status" value="Completed">
+                    <input type="text" value="Completed" readonly>
+                    <small class="step-note">Locked — prospect is in Onboarding.</small>
+                <?php else:
+                    $editStatusOptions = can('prospects.delete')
+                        ? array_merge(prospect_statuses(), ['Inactive'])
+                        : prospect_statuses();
+                    render_select_with_add('status', $editStatusOptions, $p['status'], [
+                        'allow_add' => false,
+                        'empty' => false,
+                        'field_key' => '_prospect_status',
+                        'help' => 'Open, Completed, Hold, or Lost' . (can('prospects.delete') ? ' (Inactive = soft delete)' : ''),
+                    ]);
+                endif; ?>
             </div>
 
             <div class="form-group full">

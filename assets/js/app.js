@@ -75,6 +75,11 @@
       form.addEventListener('submit', function () {
         // Skip if already handled as lazy; still show loader for normal submits
         if (form.classList.contains('js-no-loader')) return;
+        // Don't show loader when required-field validation blocked submit
+        if (form.hasAttribute('novalidate') && typeof form.checkValidity === 'function' && !form.checkValidity()) {
+          return;
+        }
+        if (form.querySelector('.field-invalid')) return;
         showLoader(form.getAttribute('data-loading-text') || 'Loading…');
       });
     });
@@ -207,6 +212,90 @@
         }
       });
     });
+  }
+
+  // --- GSTIN / PAN: letter slots = A–Z only, digit slots = 0–9 only ---
+  // PAN mask:  AAAAA9999A
+  // GSTIN mask: 99AAAAA9999A*Z*  (* = letter or digit; 13th char fixed Z)
+  function bindTaxIdInputs() {
+    function applyTaxMask(raw, mask) {
+      var src = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      var out = '';
+      var si = 0;
+      for (var mi = 0; mi < mask.length && si < src.length; mi++) {
+        var rule = mask.charAt(mi);
+        var ch = src.charAt(si);
+        if (rule === 'A') {
+          if (/[A-Z]/.test(ch)) {
+            out += ch;
+            si++;
+          } else {
+            si++;
+            mi--;
+          }
+        } else if (rule === '9') {
+          if (/[0-9]/.test(ch)) {
+            out += ch;
+            si++;
+          } else {
+            si++;
+            mi--;
+          }
+        } else if (rule === '*') {
+          out += ch;
+          si++;
+        } else if (rule === 'Z') {
+          if (ch === 'Z') {
+            out += 'Z';
+            si++;
+          } else {
+            out += 'Z';
+          }
+        }
+      }
+      // Auto-fill fixed Z when user reaches that slot
+      if (mask.charAt(out.length) === 'Z') {
+        out += 'Z';
+      }
+      return out.slice(0, mask.length);
+    }
+
+    function charAllowedAt(mask, pos, ch) {
+      var rule = mask.charAt(pos);
+      if (!rule) return false;
+      ch = String(ch).toUpperCase();
+      if (rule === 'A') return /[A-Z]/.test(ch);
+      if (rule === '9') return /[0-9]/.test(ch);
+      if (rule === '*') return /[A-Z0-9]/.test(ch);
+      if (rule === 'Z') return ch === 'Z';
+      return false;
+    }
+
+    function bindTax(selector, mask) {
+      document.querySelectorAll(selector).forEach(function (input) {
+        input.setAttribute('maxlength', String(mask.length));
+        input.addEventListener('input', function () {
+          var cleaned = applyTaxMask(input.value, mask);
+          if (input.value !== cleaned) {
+            input.value = cleaned;
+          }
+        });
+        input.addEventListener('paste', function (e) {
+          e.preventDefault();
+          var text = (e.clipboardData || window.clipboardData).getData('text') || '';
+          input.value = applyTaxMask(text, mask);
+        });
+        input.addEventListener('keypress', function (e) {
+          if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
+          var pos = input.selectionStart != null ? input.selectionStart : (input.value || '').length;
+          if (!charAllowedAt(mask, pos, e.key)) {
+            e.preventDefault();
+          }
+        });
+      });
+    }
+    bindTax('input.js-gstin', '99AAAAA9999A*Z*');
+    bindTax('input.js-pan', 'AAAAA9999A');
   }
 
   // --- Filters drawer (slides in from the right) ---
@@ -1064,11 +1153,207 @@
     });
   }
 
+  // --- Required / empty fields: red border + "Required" under the field ---
+  function bindRequiredFieldHints() {
+    function fieldGroup(el) {
+      return el.closest('.form-group') || el.closest('.phone-field') || el.parentElement;
+    }
+
+    function clearField(el) {
+      if (!el) return;
+      el.classList.remove('field-invalid');
+      var group = fieldGroup(el);
+      if (!group) return;
+      group.classList.remove('field-group-invalid');
+      var msg = group.querySelector(':scope > .field-error-msg');
+      if (msg) msg.remove();
+    }
+
+    function markField(el, text) {
+      if (!el) return;
+      el.classList.add('field-invalid');
+      var group = fieldGroup(el);
+      if (!group) return;
+      group.classList.add('field-group-invalid');
+      var msg = group.querySelector(':scope > .field-error-msg');
+      if (!msg) {
+        msg = document.createElement('div');
+        msg.className = 'field-error-msg';
+        group.appendChild(msg);
+      }
+      msg.textContent = text || 'Required';
+    }
+
+    function validityMessage(el) {
+      if (!el.validity) return 'Required';
+      if (el.validity.valueMissing) return 'Required';
+      if (el.validity.tooShort) return 'Too short';
+      if (el.validity.tooLong) return 'Too long';
+      if (el.validity.patternMismatch) return 'Invalid format';
+      if (el.validity.typeMismatch) return 'Invalid value';
+      if (el.validity.rangeUnderflow || el.validity.rangeOverflow) return 'Out of range';
+      if (el.validity.stepMismatch) return 'Invalid value';
+      return el.validationMessage || 'Required';
+    }
+
+    function isSkipForm(form) {
+      if (!form || form.hasAttribute('data-no-field-validate')) return true;
+      if (form.classList.contains('filter-form') || form.classList.contains('filters-form')) return true;
+      if (form.closest('.filter-flip')) return true;
+      return false;
+    }
+
+    function isEmptyValue(el) {
+      if (!el) return true;
+      if (el.type === 'checkbox' || el.type === 'radio') return !el.checked;
+      return String(el.value || '').trim() === '';
+    }
+
+    function submitActionFromEvent(form, e) {
+      if (e && e.submitter && e.submitter.name === 'action') {
+        return String(e.submitter.value || 'save');
+      }
+      if (form && form._crmSubmitAction) {
+        return String(form._crmSubmitAction);
+      }
+      return 'save';
+    }
+
+    function needsSubmitRequired(el, form, isFinalSubmit) {
+      if (!isFinalSubmit) return false;
+      if (el.hasAttribute('data-required-on-submit')) return true;
+      var cond = el.getAttribute('data-required-on-submit-if');
+      if (!cond) return false;
+      // Format: fieldName=Value
+      var parts = cond.split('=');
+      if (parts.length !== 2) return false;
+      var dep = form.querySelector('[name="' + parts[0] + '"]');
+      if (!dep) return false;
+      return String(dep.value || '') === parts[1];
+    }
+
+    function validateForm(form, isFinalSubmit) {
+      var invalid = [];
+      var seenRadio = {};
+      isFinalSubmit = !!isFinalSubmit;
+      form.querySelectorAll('input, select, textarea').forEach(function (el) {
+        if (el.disabled || el.readOnly) return;
+        if (el.type === 'hidden' || el.type === 'submit' || el.type === 'button' || el.type === 'reset' || el.type === 'image' || el.type === 'file') {
+          return;
+        }
+        if (typeof el.checkValidity !== 'function') return;
+
+        if (el.type === 'radio') {
+          var rname = el.name || '';
+          if (!rname || seenRadio[rname]) return;
+          seenRadio[rname] = true;
+          var radios = [];
+          form.querySelectorAll('input[type="radio"]').forEach(function (r) {
+            if (r.name === rname) radios.push(r);
+          });
+          var groupRequired = radios.some(function (r) {
+            return r.required || needsSubmitRequired(r, form, isFinalSubmit);
+          });
+          if (!groupRequired) return;
+          var first = radios[0];
+          var checked = radios.some(function (r) { return r.checked; });
+          clearField(first);
+          if (!checked) {
+            markField(first, 'Required');
+            invalid.push(first);
+          }
+          return;
+        }
+
+        clearField(el);
+        var forceRequired = needsSubmitRequired(el, form, isFinalSubmit);
+        if (forceRequired && isEmptyValue(el)) {
+          markField(el, 'Required');
+          invalid.push(el);
+          return;
+        }
+        // Draft: skip minlength/pattern when empty on submit-only fields
+        if (!isFinalSubmit && isEmptyValue(el) && el.hasAttribute('data-required-on-submit')) {
+          return;
+        }
+        if (!el.checkValidity()) {
+          markField(el, validityMessage(el));
+          invalid.push(el);
+        }
+      });
+      return invalid;
+    }
+
+    document.querySelectorAll('form').forEach(function (form) {
+      if (isSkipForm(form)) return;
+      form.setAttribute('novalidate', 'novalidate');
+
+      form.addEventListener('click', function (e) {
+        var t = e.target;
+        if (!t || !t.closest) return;
+        var btn = t.closest('button[type="submit"], input[type="submit"]');
+        if (btn && form.contains(btn)) {
+          form._crmSubmitAction = btn.value || 'save';
+        }
+      }, true);
+
+      form.addEventListener('submit', function (e) {
+        var action = submitActionFromEvent(form, e);
+        var isFinalSubmit = action === 'submit';
+        var invalid = validateForm(form, isFinalSubmit);
+        if (invalid.length) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (typeof e.stopImmediatePropagation === 'function') {
+            e.stopImmediatePropagation();
+          }
+          hideLoader();
+          try {
+            invalid[0].focus({ preventScroll: true });
+          } catch (err) {
+            invalid[0].focus();
+          }
+          invalid[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }, true);
+
+      form.addEventListener('input', function (e) {
+        var el = e.target;
+        if (!el || !el.classList || !el.classList.contains('field-invalid')) return;
+        if (typeof el.checkValidity === 'function' && el.checkValidity()) {
+          clearField(el);
+        }
+      });
+      form.addEventListener('change', function (e) {
+        var el = e.target;
+        if (!el || !el.matches || !el.matches('input, select, textarea')) return;
+        if (el.classList.contains('field-invalid') && typeof el.checkValidity === 'function' && el.checkValidity()) {
+          clearField(el);
+        }
+      });
+    });
+
+    // After server-side errors: mark currently empty required fields
+    if (document.querySelector('.alert-error')) {
+      var errText = '';
+      document.querySelectorAll('.alert-error').forEach(function (a) {
+        errText += ' ' + (a.textContent || '');
+      });
+      var looksLikeFinalSubmit = /before submit|GSTIN is required|PAN is required|Customer Type is required|POD Requirement|Invoice Requirement|Billing Request is required/i.test(errText);
+      document.querySelectorAll('form').forEach(function (form) {
+        if (isSkipForm(form)) return;
+        validateForm(form, looksLikeFinalSubmit);
+      });
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     bindConfirm();
+    bindRequiredFieldHints();
     bindNavLoader();
     bindLazyTables();
     bindPhoneInputs();
+    bindTaxIdInputs();
     bindFilterFlip();
     bindExportExcel();
     bindLiveSearch();

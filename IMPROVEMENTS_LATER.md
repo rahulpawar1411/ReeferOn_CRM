@@ -20,7 +20,7 @@ Noted: 10 Dec 2026. Do not start until user asks.
 
 ## Later / phase 2
 11. Customer master after approval (rate card, billing)
-12. Email/WhatsApp from lead progression
+12. Email/WhatsApp notes on prospect (optional later)
 13. Reports — conversion Open → Completed → Approved
 
 ## Resume first

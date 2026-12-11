@@ -42,7 +42,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $form[$k] = is_string($_POST[$k]) ? trim($_POST[$k]) : $_POST[$k];
         }
     }
-    $form['gstin'] = strtoupper($form['gstin']);
+    $form['gstin'] = tax_id_clean($form['gstin']);
+    $gstinErr = gstin_error($form['gstin'], false);
+    if ($gstinErr) {
+        $errors[] = $gstinErr;
+    }
     $form['customer_code'] = strtoupper(trim($form['customer_code']));
     $confirm_dup = !empty($_POST['confirm_duplicate']);
 
@@ -218,7 +222,11 @@ require_once __DIR__ . '/../../includes/header.php';
             </div>
             <div class="form-group">
                 <label>GSTIN</label>
-                <input type="text" name="gstin" maxlength="20" value="<?= e($form['gstin']) ?>">
+                <input type="text" name="gstin" class="js-gstin" maxlength="15" minlength="15" size="15"
+                       pattern="[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][0-9A-Za-z]Z[0-9A-Za-z]"
+                       title="2 digits, 5 letters, 4 digits, letter, alphanumeric, Z, alphanumeric"
+                       value="<?= e($form['gstin']) ?>" autocomplete="off" style="text-transform:uppercase"
+                       placeholder="22AAAAA0000A1Z5">
             </div>
             <div class="form-group full">
                 <label>Registered Address</label>

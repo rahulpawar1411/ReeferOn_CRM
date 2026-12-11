@@ -189,7 +189,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
 <div class="card">
     <h2>Generate Prospect</h2>
-    <p class="step-note"><strong>Step 1 – Create Lead:</strong> Add a new company/lead here. Prospect ID is generated automatically (REO-LEAD-xxxx). Update pipeline stage and lead progression later from the prospect page.</p>
+    <p class="step-note"><strong>Step 1 – Create Lead:</strong> Add a new company/lead here. Prospect ID is generated automatically (REO-LEAD-xxxx). Update status later from the prospect page.</p>
 
     <?php if ($errors): ?>
         <div class="alert alert-error">

@@ -44,8 +44,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $invoice_requirement = sanitize_option_value($_POST['invoice_requirement'] ?? '', 50);
     $billing_remark = trim($_POST['billing_remark'] ?? '');
     $billing_address = trim($_POST['billing_address'] ?? '');
-    $gstin = strtoupper(trim($_POST['gstin'] ?? ''));
-    $pan = strtoupper(trim($_POST['pan'] ?? ''));
+    $gstin = tax_id_clean($_POST['gstin'] ?? '');
+    $pan = tax_id_clean($_POST['pan'] ?? '');
     // Service Requirement lives on Prospect only (copied at initiate; not edited here).
     $service_required = (string) ($o['service_required'] ?? '');
     $transportation_type = $o['transportation_type'] ?? null;
@@ -105,6 +105,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = 'Invalid email.';
     if ($credit_limit !== '' && !is_numeric($credit_limit)) $errors[] = 'Credit limit must be a number.';
+    $gstinDraftErr = gstin_error($gstin, false);
+    if ($gstinDraftErr) $errors[] = $gstinDraftErr;
+    $panDraftErr = pan_error($pan, false);
+    if ($panDraftErr) $errors[] = $panDraftErr;
     if (!$errors) {
         [$agrOk, $agrErr] = process_onboarding_agreement_upload(
             $id,
@@ -121,7 +125,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!in_array($o['overall_status'], ['Draft', 'Rejected', 'Cancelled'], true)) {
             $errors[] = 'This onboarding cannot be submitted from its current status.';
         }
-        if ($gstin === '') $errors[] = 'GSTIN is required before submit.';
+        if ($gstin === '') $errors[] = 'GSTIN is required.';
         if ($registered_address === '') $errors[] = 'Registered Address is required before submit.';
         if ($customer_type === '') $errors[] = 'Customer Type is required before submit.';
         if ($customer_type === 'Other' && $customer_type_remark === '') {
@@ -130,7 +134,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($billing_request === '') $errors[] = 'Billing Request is required before submit.';
         if ($pod_requirement === '') $errors[] = 'POD Requirement is required before submit.';
         if ($invoice_requirement === '') $errors[] = 'Invoice Requirement is required before submit.';
-        if ($pan === '') $errors[] = 'PAN is required before submit.';
+        if ($pan === '') $errors[] = 'PAN is required.';
         // Every document must be Received (with file) or Not Applicable
         foreach (onboarding_doc_submit_errors($id) as $docErr) {
             $errors[] = $docErr;
@@ -287,23 +291,25 @@ require_once __DIR__ . '/../../includes/header.php';
                 <input type="email" name="email" value="<?= e($o['email'] ?? '') ?>">
             </div>
             <div class="form-group full">
-                <label>Registered Address</label>
-                <textarea name="registered_address"><?= e($o['registered_address'] ?? '') ?></textarea>
+                <label>Registered Address <span class="required">*</span></label>
+                <textarea name="registered_address" data-required-on-submit="1"><?= e($o['registered_address'] ?? '') ?></textarea>
             </div>
             <div class="form-group">
-                <label>Customer Type</label>
+                <label>Customer Type <span class="required">*</span></label>
                 <?php
                 $customerTypeVal = (string) ($o['customer_type'] ?? '');
                 render_select_with_add('customer_type', customer_type_options(), $customerTypeVal, [
                     'allow_add' => false,
                     'field_key' => '_customer_type',
                     'id' => 'customer_type',
+                    'data-required-on-submit' => true,
                 ]);
                 ?>
             </div>
             <div class="form-group js-customer-type-remark" <?= $customerTypeVal === 'Other' ? '' : 'hidden' ?>>
-                <label>Customer Type Remark</label>
+                <label>Customer Type Remark <span class="required">*</span></label>
                 <input type="text" name="customer_type_remark" maxlength="250"
+                       data-required-on-submit-if="customer_type=Other"
                        value="<?= e($o['customer_type_remark'] ?? '') ?>"
                        placeholder="Type customer type remark">
             </div>
@@ -311,20 +317,23 @@ require_once __DIR__ . '/../../includes/header.php';
                 <label>Billing Request <span class="required">*</span></label>
                 <?php render_select_with_add('billing_request', billing_request_options(), $o['billing_request'] ?? '', [
                     'allow_add' => false,
+                    'data-required-on-submit' => true,
                 ]); ?>
             </div>
             <div class="form-group">
-                <label>POD Requirement</label>
+                <label>POD Requirement <span class="required">*</span></label>
                 <?php render_select_with_add('pod_requirement', copy_requirement_options(), $o['pod_requirement'] ?? '', [
                     'allow_add' => false,
                     'field_key' => '_pod_requirement',
+                    'data-required-on-submit' => true,
                 ]); ?>
             </div>
             <div class="form-group">
-                <label>Invoice Requirement</label>
+                <label>Invoice Requirement <span class="required">*</span></label>
                 <?php render_select_with_add('invoice_requirement', copy_requirement_options(), $o['invoice_requirement'] ?? '', [
                     'allow_add' => false,
                     'field_key' => '_invoice_requirement',
+                    'data-required-on-submit' => true,
                 ]); ?>
             </div>
             <div class="form-group">
@@ -336,12 +345,21 @@ require_once __DIR__ . '/../../includes/header.php';
                 <textarea name="billing_address"><?= e($o['billing_address'] ?? '') ?></textarea>
             </div>
             <div class="form-group">
-                <label>GSTIN</label>
-                <input type="text" name="gstin" maxlength="20" value="<?= e($o['gstin'] ?? '') ?>">
+                <label>GSTIN <span class="required">*</span></label>
+                <input type="text" name="gstin" class="js-gstin" maxlength="15" minlength="15" size="15"
+                       data-required-on-submit="1"
+                       pattern="[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][0-9A-Za-z]Z[0-9A-Za-z]"
+                       title="2 digits, 5 letters, 4 digits, letter, alphanumeric, Z, alphanumeric"
+                       value="<?= e($o['gstin'] ?? '') ?>" autocomplete="off" style="text-transform:uppercase"
+                       placeholder="22AAAAA0000A1Z5">
             </div>
             <div class="form-group">
-                <label>PAN</label>
-                <input type="text" name="pan" maxlength="20" value="<?= e($o['pan'] ?? '') ?>">
+                <label>PAN <span class="required">*</span></label>
+                <input type="text" name="pan" class="js-pan" maxlength="10" minlength="10" size="10"
+                       data-required-on-submit="1"
+                       pattern="[A-Za-z]{5}[0-9]{4}[A-Za-z]" title="5 letters, 4 digits, 1 letter"
+                       value="<?= e($o['pan'] ?? '') ?>" autocomplete="off" style="text-transform:uppercase"
+                       placeholder="AAAAA9999A">
             </div>
         </div>
 

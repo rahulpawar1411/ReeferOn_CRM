@@ -32,7 +32,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $contact_person = trim($_POST['contact_person'] ?? '');
     $mobile = phone_digits($_POST['mobile'] ?? '');
     $email = trim($_POST['email'] ?? '');
-    $gstin = strtoupper(trim($_POST['gstin'] ?? ''));
+    $gstin = tax_id_clean($_POST['gstin'] ?? '');
+    $gstinErr = gstin_error($gstin, false);
+    if ($gstinErr) {
+        $errors[] = $gstinErr;
+    }
     $registered_address = trim($_POST['registered_address'] ?? '');
     $billing_address = trim($_POST['billing_address'] ?? '');
     $operating_location = trim($_POST['operating_location'] ?? '');
@@ -205,7 +209,11 @@ require_once __DIR__ . '/../../includes/header.php';
             </div>
             <div class="form-group">
                 <label>GSTIN</label>
-                <input type="text" name="gstin" maxlength="20" value="<?= e($c['gstin'] ?? '') ?>">
+                <input type="text" name="gstin" class="js-gstin" maxlength="15" minlength="15" size="15"
+                       pattern="[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][0-9A-Za-z]Z[0-9A-Za-z]"
+                       title="2 digits, 5 letters, 4 digits, letter, alphanumeric, Z, alphanumeric"
+                       value="<?= e($c['gstin'] ?? '') ?>" autocomplete="off" style="text-transform:uppercase"
+                       placeholder="22AAAAA0000A1Z5">
             </div>
             <div class="form-group full">
                 <label>Registered Address</label>

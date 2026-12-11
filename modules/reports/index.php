@@ -15,7 +15,6 @@ $reports = [
     'prospects' => 'Prospect Report',
     'pipeline' => 'Sales Pipeline Report',
     'salesperson' => 'Salesperson Performance Report',
-    'lead_progression' => 'Lead Progression Report',
     'commercial_approval' => 'Commercial Approval Report',
     'onboarding' => 'Onboarding Report',
     'pending_approvals' => 'Pending Approval Report',
